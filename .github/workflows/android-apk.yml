@@ -38,23 +38,25 @@ jobs:
           test -f Sharaf-platform-Android-independent-starter-v1.zip
           mkdir sharaf-project
           unzip -q Sharaf-platform-Android-independent-starter-v1.zip -d sharaf-project
-          test -f sharaf-project/package.json
-          test -d sharaf-project/www
+          PROJECT_DIR="$(dirname "$(find sharaf-project -name package.json -print -quit)")"
+          test -n "$PROJECT_DIR"
+          test -d "$PROJECT_DIR/www"
+          echo "SHARAF_PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
 
       - name: Install Capacitor dependencies
-        working-directory: sharaf-project
+        working-directory: ${{ env.SHARAF_PROJECT_DIR }}
         run: npm install
 
       - name: Generate Android project
-        working-directory: sharaf-project
+        working-directory: ${{ env.SHARAF_PROJECT_DIR }}
         run: npx cap add android
 
       - name: Sync web assets
-        working-directory: sharaf-project
+        working-directory: ${{ env.SHARAF_PROJECT_DIR }}
         run: npx cap sync android
 
       - name: Build debug APK
-        working-directory: sharaf-project/android
+        working-directory: ${{ env.SHARAF_PROJECT_DIR }}/android
         run: |
           chmod +x gradlew
           ./gradlew assembleDebug --no-daemon
@@ -63,6 +65,6 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: sharaf-android-debug-apk
-          path: sharaf-project/android/app/build/outputs/apk/debug/app-debug.apk
+          path: ${{ env.SHARAF_PROJECT_DIR }}/android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 14
