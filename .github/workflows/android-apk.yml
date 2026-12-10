@@ -1,0 +1,68 @@
+name: Build Sharaf Android APK
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'Sharaf-platform-Android-independent-starter-v1.zip'
+      - '.github/workflows/android-apk.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out build workspace
+        uses: actions/checkout@v4
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: sharaf-project/package-lock.json
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Extract Sharaf project
+        run: |
+          test -f Sharaf-platform-Android-independent-starter-v1.zip
+          mkdir sharaf-project
+          unzip -q Sharaf-platform-Android-independent-starter-v1.zip -d sharaf-project
+          test -f sharaf-project/package.json
+          test -d sharaf-project/www
+
+      - name: Install Capacitor dependencies
+        working-directory: sharaf-project
+        run: npm install
+
+      - name: Generate Android project
+        working-directory: sharaf-project
+        run: npx cap add android
+
+      - name: Sync web assets
+        working-directory: sharaf-project
+        run: npx cap sync android
+
+      - name: Build debug APK
+        working-directory: sharaf-project/android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: sharaf-android-debug-apk
+          path: sharaf-project/android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 14
