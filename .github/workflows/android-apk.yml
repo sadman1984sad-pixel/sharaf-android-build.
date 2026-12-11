@@ -6,6 +6,7 @@ on:
     paths:
       - 'Sharaf-platform-Android-independent-starter-v1.zip'
       - '.github/workflows/android-apk.yml'
+      - 'overlay/**'
 
 permissions:
   contents: read
@@ -43,11 +44,20 @@ jobs:
           test -d "$PROJECT_DIR/www"
           echo "SHARAF_PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
 
+      - name: Apply v361 replacement overlay
+        run: |
+          cp overlay/package.json "$SHARAF_PROJECT_DIR/package.json"
+          cp overlay/sharaf-mobile-repair-v359.css "$SHARAF_PROJECT_DIR/www/sharaf-mobile-repair-v359.css"
+          cp overlay/sharaf-native-speech-entry.js "$SHARAF_PROJECT_DIR/www/sharaf-native-speech-entry.js"
+          patch -d "$SHARAF_PROJECT_DIR" -p0 < overlay/www_index.html.patch
+          patch -d "$SHARAF_PROJECT_DIR" -p0 < overlay/www_voice.patch
+
       - name: Install Capacitor dependencies
         working-directory: ${{ env.SHARAF_PROJECT_DIR }}
         run: |
           npm install
           npm install --save-dev typescript
+          npm run build:native
 
       - name: Generate Android project
         working-directory: ${{ env.SHARAF_PROJECT_DIR }}
