@@ -1,0 +1,74 @@
+--- www/sharaf-voice-accessibility-v304.js
++++ www/sharaf-voice-accessibility-v304.js
+@@ -18,7 +18,51 @@
+ function restartLater(ms){clearTimeout(restart);if(active&&hands)restart=setTimeout(start,ms)}
+ async function prepareOnlineRecognition(){if(!SR){status('التعرف الصوتي غير متاح في هذا المتصفح. افتح المنصة في Chrome وحدّثه ثم حاول مجدداً.');return false}status('التعرف الصوتي عبر الإنترنت جاهز. اسمح باستخدام الميكروفون عند الطلب.');return true}
+ async function startRec(){
+-if(!active||busy||!SR)return;
++if(!active||busy)return;
++/* Native Android path: Capacitor community speech-recognition plugin.
++   Web Speech API remains the fallback for ordinary browsers/PWA. */
++const nativeSpeech=window.SharafSpeechRecognition||window.Capacitor?.Plugins?.SpeechRecognition;
++if(window.Capacitor?.isNativePlatform?.() && nativeSpeech){
++  try{
++    status('جارٍ التحقق من إذن الميكروفون في Android…');
++    const permission=await nativeSpeech.requestPermissions();
++    if(permission?.speechRecognition!=='granted'){
++      active=false;
++      status('لم يُمنح إذن الميكروفون. افتح إعدادات Android ← التطبيقات ← منصة شرف ← الأذونات ← الميكروفون، ثم اختر السماح أثناء استخدام التطبيق.');
++      return;
++    }
++    const available=await nativeSpeech.available();
++    if(!available?.available){
++      active=false;
++      status('خدمة التعرف على الكلام غير متاحة على هذا الجهاز. تحقق من تثبيت/تفعيل خدمة Google للتعرف على الكلام.');
++      return;
++    }
++    status('الميكروفون جاهز. ابدأ التحدث…');
++    const result=await nativeSpeech.start({
++      language:onlineLang,
++      maxResults:3,
++      partialResults:false,
++      popup:true,
++      prompt:'تحدث إلى مساعد شرف'
++    });
++    const spoken=(result?.matches||[]).find(x=>String(x||'').trim());
++    if(spoken){
++      if($('sv257Heard'))$('sv257Heard').textContent=String(spoken).trim();
++      await runCommand(String(spoken).trim());
++    }else if(active){
++      active=false;
++      status('لم يتم التعرف على كلام. حاول مجدداً وتحدث بوضوح.');
++    }
++  }catch(e){
++    active=false;
++    const msg=String(e?.message||e||'');
++    status(/denied|permission/i.test(msg)
++      ? 'إذن الميكروفون مرفوض. فعّله من إعدادات Android ← التطبيقات ← منصة شرف ← الأذونات ← الميكروفون.'
++      : 'تعذر تشغيل التعرف الصوتي في Android: '+msg);
++  }
++  return;
++}
++if(!SR){active=false;status('التعرف الصوتي غير متاح. افتح المنصة في متصفح يدعم التعرف على الكلام.');return;}
+ if(!await prepareOnlineRecognition()){active=false;return}
+ let gotFinal=false,gotInterim='';
+ try{
+@@ -45,7 +89,7 @@
+ rec.onerror=e=>{
+ active=false;clearTimeout(restart);
+ const messages={
+-'not-allowed':'إذن الميكروفون مرفوض. اسمح للمتصفح باستخدام الميكروفون من إعدادات الموقع.',
++'not-allowed':'تم رفض إذن الميكروفون. على Android افتح إعدادات الهاتف ← التطبيقات ← منصة شرف ← الأذونات ← الميكروفون، واختر السماح أثناء استخدام التطبيق، ثم أغلق التطبيق وافتحه مجدداً. وتأكد أيضاً من تفعيل مفتاح الوصول إلى الميكروفون في إعدادات الخصوصية السريعة.',
+ 'service-not-allowed':'خدمة التعرف الصوتي محظورة في المتصفح أو الجهاز.',
+ 'audio-capture':'لم أتمكن من الوصول إلى الميكروفون.',
+ 'network':'تعذر الاتصال بخدمة التعرف الصوتي. تحقق من الإنترنت أو أوقف VPN مؤقتاً للاختبار.',
+@@ -65,8 +109,8 @@
+ rec.start();
+ }catch(e){active=false;status('تعذر تشغيل التعرف الصوتي: '+(e?.message||'خطأ غير معروف')+'. تحقق من إذن الميكروفون والاتصال.')}
+ }
+-async function start(){if(!SR){status('التعرف الصوتي غير مدعوم في هذا المتصفح. افتح المنصة باستخدام Chrome مع اتصال بالإنترنت.');return}active=true;await startRec()}
+-function stop(){active=false;busy=false;clearTimeout(restart);try{rec?.stop()}catch(e){}rec=null;if(window.speechSynthesis)speechSynthesis.cancel();status('تم إيقاف الاستماع.')}
++async function start(){const nativeReady=!!(window.Capacitor?.isNativePlatform?.()&&(window.SharafSpeechRecognition||window.Capacitor?.Plugins?.SpeechRecognition));if(!nativeReady&&!SR){status('التعرف الصوتي غير مدعوم في هذا المتصفح. افتح المنصة باستخدام Chrome مع اتصال بالإنترنت.');return}active=true;await startRec()}
++function stop(){active=false;busy=false;clearTimeout(restart);try{rec?.stop()}catch(e){}rec=null;const nativeSpeech=window.SharafSpeechRecognition||window.Capacitor?.Plugins?.SpeechRecognition;if(nativeSpeech){try{nativeSpeech.stop()}catch(e){}}if(window.speechSynthesis)speechSynthesis.cancel();status('تم إيقاف الاستماع.')}
+ const open=()=>{panel.hidden=false;launch.setAttribute('aria-expanded','true');$('sv257Start').focus()},close=()=>{stop();panel.hidden=true;panel.style.removeProperty('display');launch.setAttribute('aria-expanded','false');};
+ function items(){
