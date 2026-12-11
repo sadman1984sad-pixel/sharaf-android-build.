@@ -1,0 +1,18 @@
+--- www/index.html
++++ www/index.html
+@@ -2183,6 +2183,7 @@
+ /* v327: remove stray escaped-newline text nodes before they flash on screen. */
+ (()=>{const bad=/^(?:n\\|\\n|\\r|n\/)$/;const clean=n=>{if(n.nodeType===3){if(bad.test((n.nodeValue||'').trim()))n.remove();return;}if(n.nodeType===1){const w=document.createTreeWalker(n,NodeFilter.SHOW_TEXT);const a=[];let t;while((t=w.nextNode()))if(!t.parentElement?.closest('script,style,textarea,pre,code')&&bad.test((t.nodeValue||'').trim()))a.push(t);a.forEach(x=>x.remove());}};const mo=new MutationObserver(rs=>rs.forEach(r=>r.addedNodes.forEach(clean)));if(document.documentElement)mo.observe(document.documentElement,{childList:true,subtree:true});document.addEventListener('DOMContentLoaded',()=>clean(document.body),{once:true});})();
+ </script>
++  <link rel="stylesheet" href="./sharaf-mobile-repair-v359.css?v=359">
+ </head>
+ <body>
+ 
+@@ -6403,6 +6404,7 @@
+ <script src="./sharaf-conversation-layer-v299.js?v=299" defer></script>
+ <script src="./sharaf-knowledge-v301.js?v=301" defer></script>
+ <script src="./sharaf-smart-assistant-v304.js?v=318" defer></script>
++<script src="./sharaf-native-speech-bundle.js?v=361" defer></script>
+ <script src="./sharaf-voice-accessibility-v304.js?v=311" defer></script>
+ <script src="./sharaf-display-clean-v322.js?v=322" defer></script>
+ <script src="./sharaf-display-clean-v326.js?v=326" defer></script
