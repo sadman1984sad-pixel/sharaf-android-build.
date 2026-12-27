@@ -1,6 +1,10 @@
-Markaz Sharaf 0.2.2
+Markaz Sharaf 0.2.3
 - Android/back-button navigation and dialog cancel/close fixes.
 - Live market and Central Bank USD rates with manual market-rate override.
 - Visible per-product edit button for name, price and category.
 Final validation: explicit cancel controls bypass required-field validation.
 Final app tree includes immediate main-card rate metadata refresh after fetching official and market rates.
+
+- Import product prices from images using Arabic OCR with a review/edit screen before applying.
+- Import CSV, TSV, TXT, JSON, XLSX and text-based PDF price lists.
+- Export XLSX/Excel, PDF, JSON backup; save and share/send the current price list.
