@@ -1,2 +1,4 @@
-Markaz Sharaf 0.2.1
-Correct new/old pound conversion, compact table columns, and Arabic alphabetic sorting.
+Markaz Sharaf 0.2.2
+- Android/back-button navigation and dialog cancel/close fixes.
+- Live market and Central Bank USD rates with manual market-rate override.
+- Visible per-product edit button for name, price and category.
