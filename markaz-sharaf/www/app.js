@@ -239,7 +239,8 @@ function loadScript(src){
 }
 function latinDigits(s){return String(s||'').replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/[۰-۹]/g,d=>'۰۱۲۳۴۵۶۷۸۹'.indexOf(d));}
 function parsePriceToken(s){
- const v=latinDigits(String(s||'')).replace(/[٬،]/g,',').replace(/[٫]/g,'.').replace(/[^0-9.,]/g,'').replace(/,/g,'');
+ let v=latinDigits(String(s||'')).replace(/[٬،]/g,',').replace(/[٫]/g,'.').replace(/[^0-9.,]/g,'').replace(/,/g,'');
+ if(/^\\d{1,3}(\\.\\d{3})+$/.test(v))v=v.replace(/\\./g,'');
  const n=Number(v);return Number.isFinite(n)&&n>0?n:null;
 }
 function cleanImportedName(s){return String(s||'').replace(/[|؛،,:؛]/g,' ').replace(/\s+/g,' ').trim().replace(/^[#\-–—]+|[#\-–—]+$/g,'');}
