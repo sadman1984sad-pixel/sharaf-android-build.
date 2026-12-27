@@ -411,6 +411,7 @@ function wire(){
  $('darkModeBtn').onclick=()=>setTheme('dark');
  $('lightModeBtn').onclick=()=>setTheme('light');
  $('exportBtn').onclick=exportJson;$('exportCsvBtn').onclick=exportCsv;
+ $('exportExcelBtn').onclick=exportExcel;$('exportPdfBtn').onclick=exportPdf;$('sharePricesBtn').onclick=sharePrices;
  $('importBtn').onclick=()=>$('backupInput').click();
  $('backupInput').onchange=e=>e.target.files[0]&&importBackup(e.target.files[0]);
  $('resetBtn').onclick=()=>{
@@ -420,13 +421,19 @@ function wire(){
   }
  };
  $('photoBtn').onclick=()=>$('photoInput').click();
- $('photoInput').onchange=e=>{
-  const file=e.target.files[0];if(!file)return;
-  $('photoPreview').src=URL.createObjectURL(file);openDialog('photoDialog');
- };
- $('closePhoto').onclick=()=>dismissDialog('photoDialog');
- $('discardPhoto').onclick=()=>dismissDialog('photoDialog');
- $('addFromPhoto').onclick=()=>{dismissDialog('photoDialog');switchView('prices');openProduct();};
+ $('homeScanBtn').onclick=()=>$('photoInput').click();
+ $('photoInput').onchange=e=>{const file=e.target.files[0];if(file)startImageImport(file);e.target.value='';};
+ $('documentImportBtn').onclick=()=>$('documentInput').click();
+ $('documentInput').onchange=e=>{const file=e.target.files[0];if(file)startDocumentImport(file);e.target.value='';};
+ $('closeImport').onclick=()=>dismissDialog('importDialog');
+ $('cancelImport').onclick=()=>dismissDialog('importDialog');
+ $('applyImported').onclick=()=>applyImported(false);
+ $('importAllNew').onclick=()=>applyImported(true);
+ $('exportExcelBtn').onclick=exportExcel;
+ $('exportPdfBtn').onclick=exportPdf;
+ $('exportJsonQuickBtn').onclick=exportJson;
+ $('savePricesBtn').onclick=exportJson;
+ $('sharePricesBtn').onclick=sharePrices;
  $('menuBtn').onclick=()=>switchView('home');
  document.querySelectorAll('dialog').forEach(d=>d.addEventListener('cancel',e=>{e.preventDefault();dismissDialog(d.id);}));
  window.addEventListener('keydown',e=>{if(e.key==='Escape'){const top=dialogStack[dialogStack.length-1];if(top){e.preventDefault();dismissDialog(top);}}});
