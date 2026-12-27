@@ -206,6 +206,7 @@ async function refreshRates(){
   save();
   $('marketRateValue').textContent=fmt(market);
   $('officialRateValue').textContent=fmt(official);
+  $('quickRate').value=market.toFixed(2);
   $('rateUpdatedAt').textContent='آخر تحديث: '+new Date(d.updated_at||Date.now()).toLocaleString('ar-SY');
   $('rateMeta').textContent='السوق: '+fmt(market)+' ل.ج · المركزي: '+fmt(official)+' ل.ج';
   toast('تم تحديث سعر السوق وسعر المركزي');
@@ -256,6 +257,7 @@ function wire(){
  $('productPrice').addEventListener('input',updatePreview);
  $('rateEditBtn').onclick=()=>{$('quickRate').value=settings.rate;$('marketRateValue').textContent=fmt(settings.rate);$('officialRateValue').textContent=settings.officialRate?fmt(settings.officialRate):'—';$('rateUpdatedAt').textContent='آخر تحديث: '+(settings.rateDate||'غير متوفر');openDialog('rateDialog');refreshRates();};
  $('refreshRatesBtn').onclick=refreshRates;
+ $('rateDialog').querySelector('form').addEventListener('submit',e=>{if(e.submitter?.value==='cancel'){e.preventDefault();dismissDialog('rateDialog');}});
  $('quickSaveRate').onclick=e=>{e.preventDefault();if(saveRate($('quickRate').value,'manual'))dismissDialog('rateDialog');};
  $('saveRateBtn').onclick=()=>{if(saveRate($('settingsRate').value,'manual'))toast('تم حفظ السعر اليدوي');};
  $('addCategoryBtn').onclick=()=>{
