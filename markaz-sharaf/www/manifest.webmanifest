@@ -1,1 +1,19 @@
-{"name":"مركز دخان","short_name":"مركز دخان","description":"دفتر أسعار ذكي","lang":"ar","dir":"rtl","start_url":"./","display":"standalone","background_color":"#101215","theme_color":"#101215","icons":[{"src":"./assets/brand-emblem.jpg","sizes":"any","type":"image/jpeg","purpose":"any maskable"}]}
+{
+  "name": "مركز دخان",
+  "short_name": "مركز شرف",
+  "description": "إدارة منتجات الدخان وقوائم الأسعار - مركز شرف",
+  "lang": "ar",
+  "dir": "rtl",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#080a0d",
+  "theme_color": "#080a0d",
+  "icons": [
+    {
+      "src": "./assets/brand-emblem.webp",
+      "sizes": "192x192",
+      "type": "image/webp",
+      "purpose": "any maskable"
+    }
+  ]
+}
