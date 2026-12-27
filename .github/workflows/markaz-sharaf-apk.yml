@@ -1,8 +1,9 @@
-name: Build Markaz Dokhan APK
+name: Build Markaz Sharaf APK
 on:
   push:
     branches:
       - build/markaz-sharaf-demo-20261227
+      - design/premium-dashboard-ui-reference-20261227
     paths:
       - 'markaz-sharaf/**'
       - '.github/workflows/markaz-sharaf-apk.yml'
@@ -38,16 +39,17 @@ jobs:
       - name: Sync web assets
         working-directory: markaz-sharaf
         run: npx cap sync android
-      - name: Apply custom pipe app icon
+      - name: Apply approved pipe launcher icon
         working-directory: markaz-sharaf
         shell: bash
         run: |
           set -e
+          test -s www/assets/brand-emblem.webp
           for spec in mdpi:48 hdpi:72 xhdpi:96 xxhdpi:144 xxxhdpi:192; do
             density="${spec%%:*}"
             size="${spec##*:}"
             mkdir -p "android/app/src/main/res/mipmap-${density}"
-            convert "www/assets/brand-emblem.jpg" -background none -resize "${size}x${size}" "android/app/src/main/res/mipmap-${density}/ic_launcher.png"
+            convert "www/assets/brand-emblem.webp" -resize "${size}x${size}" "android/app/src/main/res/mipmap-${density}/ic_launcher.png"
             cp "android/app/src/main/res/mipmap-${density}/ic_launcher.png" "android/app/src/main/res/mipmap-${density}/ic_launcher_round.png"
           done
           rm -f android/app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml android/app/src/main/res/mipmap-anydpi-v26/ic_launcher_round.xml
@@ -64,7 +66,7 @@ jobs:
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: markaz-dokhan-v0.1.0-debug-apk
+          name: markaz-sharaf-v0.2.0-debug-apk
           path: markaz-sharaf/android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 14
