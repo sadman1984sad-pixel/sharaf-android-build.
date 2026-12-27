@@ -4,7 +4,7 @@ const STORAGE_SETTINGS='markaz_sharaf_settings_v1';
 const ARABIC_LETTERS=['ا','ب','ت','ث','ج','ح','خ','د','ذ','ر','ز','س','ش','ص','ض','ط','ظ','ع','غ','ف','ق','ك','ل','م','ن','ه','و','ي'];
 let originalProducts=[],products=[],categories=['دخان','معسل','فحم','إكسسوارات'];
 let settings={rate:DEFAULT_RATE,rateDate:'27-12-2026',rateLabel:'سعر قابل للتعديل',theme:'dark'};
-let activeLetter='all',wired=false;
+let activeLetter='all',wired=false,currentView='home',dialogStack=[];
 const $=id=>document.getElementById(id);
 const fmt=(n,d=2)=>new Intl.NumberFormat('en-US',{minimumFractionDigits:d,maximumFractionDigits:d}).format(Number(n)||0);
 // Product source prices are stored in the new Syrian pound.
@@ -106,13 +106,49 @@ function renderStats(){
   return '<div class="bar-item"><span>'+esc(c)+'</span><div class="bar-bg"><div class="bar-fill" style="width:'+(total?n/total*100:0)+'%"></div></div><b>'+n+'</b></div>';
  }).join('');
 }
-function switchView(v){
+function paintView(v){
  document.querySelectorAll('.view').forEach(x=>x.classList.remove('active'));
  document.querySelectorAll('.main-tab').forEach(x=>x.classList.toggle('active',x.dataset.view===v));
  const target=$('view-'+v);if(target)target.classList.add('active');
+ currentView=v;
  if(v==='prices')renderTable();
  if(v==='home')renderHome();
 }
+function switchView(v){
+ if(!v||v===currentView)return;
+ history.pushState({markazView:v},'', '#'+v);
+ paintView(v);
+}
+function openDialog(id){
+ const d=$(id);if(!d)return;
+ if(!d.open)d.showModal();
+ if(!dialogStack.includes(id)){
+  dialogStack.push(id);
+  history.pushState({markazDialog:id,view:currentView},'', '#'+currentView+'/'+id);
+ }
+}
+function dismissDialog(id){
+ const d=$(id);if(!d)return;
+ if(d.open)d.close();
+ const top=dialogStack[dialogStack.length-1];
+ if(top===id){
+  dialogStack.pop();
+  if(history.state?.markazDialog===id)history.back();
+ }
+}
+function handleBackNavigation(){
+ const top=dialogStack[dialogStack.length-1];
+ if(top){const d=$(top);if(d?.open)d.close();dialogStack.pop();return;}
+ const target=history.state?.markazView;
+ if(target){paintView(target);return;}
+ if(currentView!=='home')paintView('home');
+}
+window.addEventListener('popstate',()=>{
+ const top=dialogStack[dialogStack.length-1];
+ if(top){const d=$(top);if(d?.open)d.close();dialogStack.pop();return;}
+ const v=history.state?.markazView||'home';
+ if(v!==currentView)paintView(v);
+});
 function goPrices(focus=false){
  switchView('prices');
  if(focus)setTimeout(()=>$('searchInput').focus(),80);
@@ -124,26 +160,59 @@ function openProduct(p){
  $('productName').value=p?.name||'';
  $('productPrice').value=p?.priceNew??p?.priceOld??'';
  $('productCategory').value=p?.category||categories[0];
- updatePreview();$('productDialog').showModal();
+ updatePreview();openDialog('productDialog');
 }
 function updatePreview(){
  const v=Number($('productPrice').value||0);
  $('pricePreview').textContent='السعر الجديد: '+fmt(v,0)+' ل.ج · القديم: '+fmt(v*100,0)+' ل.س · الدولار: $ '+fmt(settings.rate>0?v/settings.rate:0,3);
 }
 function saveProduct(e){
+ if(e.submitter?.value==='cancel'){e.preventDefault();dismissDialog('productDialog');return;}
  e.preventDefault();
  const id=Number($('productId').value),name=$('productName').value.trim(),price=Number($('productPrice').value),category=$('productCategory').value;
  if(!name||!Number.isFinite(price)||price<0){toast('تحقق من اسم الصنف والسعر');return;}
  if(id){const p=products.find(x=>x.id===id);if(p){p.name=name;p.priceNew=price;p.category=category;}}
  else products.push({id:Date.now(),name,priceNew:price,category,source:'مضاف يدوياً',custom:true});
- save();$('productDialog').close();renderTable();renderHome();renderCategories();renderStats();toast(id?'تم تعديل الصنف':'تمت إضافة الصنف');
+ save();dismissDialog('productDialog');renderTable();renderHome();renderCategories();renderStats();toast(id?'تم تعديل الصنف':'تمت إضافة الصنف');
 }
-function saveRate(v){
+function saveRate(v,source='manual'){
  const r=Number(v);
  if(!Number.isFinite(r)||r<=0){toast('أدخل سعراً صحيحاً للدولار');return false;}
- settings.rate=r;settings.rateDate=new Date().toLocaleString('ar-SY');settings.rateLabel='تعديل يدوي';
- save();$('rateValue').textContent=fmt(r);$('settingsRate').value=r;renderRateMeta();renderTable();renderHome();toast('تم تحديث سعر الصرف وإعادة حساب الأسعار');
+ settings.rate=r;
+ settings.rateDate=new Date().toLocaleString('ar-SY');
+ settings.rateLabel=source==='manual'?'إدخال يدوي':'جهات سورية — سوق دمشق';
+ save();$('rateValue').textContent=fmt(r);$('settingsRate').value=r;renderRateMeta();renderTable();renderHome();
  return true;
+}
+async function refreshRates(){
+ const button=$('refreshRatesBtn');
+ if(button){button.disabled=true;button.textContent='جارٍ جلب الأسعار…';}
+ try{
+  const response=await fetch('https://jihat.org/api/v1/prices/usd',{headers:{Accept:'application/json'},cache:'no-store'});
+  if(!response.ok)throw new Error('HTTP '+response.status);
+  const payload=await response.json(),d=payload?.data;
+  const market=Number(d?.black_market?.avg),official=Number(d?.official?.avg);
+  if(!Number.isFinite(market)||market<=0||!Number.isFinite(official)||official<=0)throw new Error('بيانات السعر غير مكتملة');
+  settings.officialRate=official;
+  settings.officialRateDate=d.official.date||d.date||'';
+  settings.rateDate=d.updated_at||new Date().toISOString();
+  settings.rateLabel='سوق دمشق — جهات سورية';
+  saveRate(market,'market');
+  settings.officialRate=official;settings.officialRateDate=d.official.date||d.date||'';
+  settings.rateDate=d.updated_at||settings.rateDate;settings.rateLabel='سوق دمشق — جهات سورية';
+  save();
+  $('marketRateValue').textContent=fmt(market);
+  $('officialRateValue').textContent=fmt(official);
+  $('rateUpdatedAt').textContent='آخر تحديث: '+new Date(d.updated_at||Date.now()).toLocaleString('ar-SY');
+  $('rateMeta').textContent='السوق: '+fmt(market)+' ل.ج · المركزي: '+fmt(official)+' ل.ج';
+  toast('تم تحديث سعر السوق وسعر المركزي');
+  return true;
+ }catch(error){
+  console.error(error);toast('تعذر جلب الأسعار حالياً. يمكنك إدخال السعر يدوياً.');
+  return false;
+ }finally{
+  if(button){button.disabled=false;button.textContent='تحديث أسعار السوق والمركزي';}
+ }
 }
 function download(n,c,t){
  const b=new Blob([c],{type:t}),u=URL.createObjectURL(b),a=document.createElement('a');
@@ -182,9 +251,10 @@ function wire(){
  $('categoryAddProduct').onclick=()=>{switchView('prices');openProduct();};
  $('productForm').addEventListener('submit',saveProduct);
  $('productPrice').addEventListener('input',updatePreview);
- $('rateEditBtn').onclick=()=>{$('quickRate').value=settings.rate;$('rateDialog').showModal();};
- $('quickSaveRate').onclick=e=>{e.preventDefault();if(saveRate($('quickRate').value))$('rateDialog').close();};
- $('saveRateBtn').onclick=()=>saveRate($('settingsRate').value);
+ $('rateEditBtn').onclick=()=>{$('quickRate').value=settings.rate;$('marketRateValue').textContent=fmt(settings.rate);$('officialRateValue').textContent=settings.officialRate?fmt(settings.officialRate):'—';$('rateUpdatedAt').textContent='آخر تحديث: '+(settings.rateDate||'غير متوفر');openDialog('rateDialog');refreshRates();};
+ $('refreshRatesBtn').onclick=refreshRates;
+ $('quickSaveRate').onclick=e=>{e.preventDefault();if(saveRate($('quickRate').value,'manual'))dismissDialog('rateDialog');};
+ $('saveRateBtn').onclick=()=>{if(saveRate($('settingsRate').value,'manual'))toast('تم حفظ السعر اليدوي');};
  $('addCategoryBtn').onclick=()=>{
   const n=$('newCategoryInput').value.trim();if(!n)return;
   if(categories.includes(n)){toast('هذا القسم موجود');return;}
@@ -204,12 +274,14 @@ function wire(){
  $('photoBtn').onclick=()=>$('photoInput').click();
  $('photoInput').onchange=e=>{
   const file=e.target.files[0];if(!file)return;
-  $('photoPreview').src=URL.createObjectURL(file);$('photoDialog').showModal();
+  $('photoPreview').src=URL.createObjectURL(file);openDialog('photoDialog');
  };
- $('closePhoto').onclick=()=>$('photoDialog').close();
- $('discardPhoto').onclick=()=>$('photoDialog').close();
- $('addFromPhoto').onclick=()=>{$('photoDialog').close();switchView('prices');openProduct();};
+ $('closePhoto').onclick=()=>dismissDialog('photoDialog');
+ $('discardPhoto').onclick=()=>dismissDialog('photoDialog');
+ $('addFromPhoto').onclick=()=>{dismissDialog('photoDialog');switchView('prices');openProduct();};
  $('menuBtn').onclick=()=>switchView('home');
+ document.querySelectorAll('dialog').forEach(d=>d.addEventListener('cancel',e=>{e.preventDefault();dismissDialog(d.id);}));
+ window.addEventListener('keydown',e=>{if(e.key==='Escape'){const top=dialogStack[dialogStack.length-1];if(top){e.preventDefault();dismissDialog(top);}}});
  $('topSearchBtn').onclick=()=>goPrices(true);
  $('homePricesBtn').onclick=()=>goPrices();
  $('homeAllPricesBtn').onclick=()=>goPrices();
