@@ -292,3 +292,35 @@ body.light .rate-source-card small{color:#67512a}
 body.light .rate-source-card strong{color:#80550c}
 body.light .rate-source-card.official strong{color:#08757b}
 body.light .edit-row{background:#fff5d8;color:#78520b;border-color:#d5b76e}
+
+/* Price-list import, review, export and sharing tools */
+.import-action-row,.export-action-row{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:10px}
+.export-action-row{grid-template-columns:repeat(4,minmax(0,1fr))}
+.export-action-row .outline-btn{padding:11px 5px;font-size:10px;min-width:0}
+.import-action-row button,.export-action-row button{min-width:0;justify-content:center}
+.import-dialog{width:min(94vw,680px);max-height:88vh}
+.import-toolbar{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:12px 0}
+.import-toolbar button{font-size:11px;padding:12px 8px}
+.import-preview-wrap{max-height:48vh;overflow:auto;border:1px solid var(--line);border-radius:12px}
+.import-preview{width:100%;border-collapse:collapse;font-size:11px}
+.import-preview th,.import-preview td{padding:7px 5px;border-bottom:1px solid var(--line-soft);text-align:center}
+.import-preview th{position:sticky;top:0;background:#392a10;color:#ffe19a}
+.import-preview input[type=checkbox]{width:18px;height:18px;accent-color:#d9a52e}
+.import-preview input:not([type=checkbox]){width:100%;min-width:65px;max-width:190px;background:var(--panel-hi);border:1px solid var(--line);border-radius:7px;padding:8px 5px;color:var(--text);font-size:11px}
+.import-preview .import-name{min-width:110px}
+.import-dialog .dialog-actions{justify-content:flex-start}
+.import-status{font-size:12px}
+@media(max-width:420px){
+ .export-action-row{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .import-toolbar{grid-template-columns:1fr}
+ .import-preview{font-size:10px}
+}
+@media print{
+ .topbar,.rate-card,.main-tabs,.quick-grid,.action-row,.search-row,.alphabet-panel,.filter-row,.bottom-note,.footnote{display:none!important}
+ body,.app-shell{background:#fff!important;color:#111!important;max-width:none!important}
+ .view{display:block!important}
+ .table-card{border:0!important;box-shadow:none!important}
+ .table-scroll{overflow:visible!important}
+ table{width:100%;font-size:10px}
+ th,td{color:#111!important;border:1px solid #aaa!important}
+}
