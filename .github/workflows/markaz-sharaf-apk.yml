@@ -35,6 +35,9 @@ jobs:
       - name: Install Capacitor dependencies
         working-directory: markaz-sharaf
         run: npm install --no-audit --no-fund
+      - name: Validate web app JavaScript syntax
+        working-directory: markaz-sharaf
+        run: node --check www/app.js
       - name: Generate Android project
         working-directory: markaz-sharaf
         run: npx cap add android
