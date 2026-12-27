@@ -3,6 +3,7 @@ on:
   push:
     branches:
       - build/markaz-sharaf-demo-20261227
+      - fix/mobile-layout-alphabetic-filter-pipe-icon-20261227
     paths:
       - 'markaz-sharaf/**'
       - '.github/workflows/markaz-sharaf-apk.yml'
