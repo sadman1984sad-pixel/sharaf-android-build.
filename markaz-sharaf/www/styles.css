@@ -11,3 +11,31 @@
 body.light{--bg:#f1f2f4;--panel:#fff;--panel2:#f4f5f6;--line:#c9ced5;--text:#202329;--muted:#606975;--shadow:0 10px 24px rgba(23,32,43,.1);color-scheme:light;background:radial-gradient(ellipse at 50% -20%,#f5e7c7 0,transparent 45%),var(--bg)}body.light .topbar{border-bottom-color:#dec27b}body.light .icon-btn{background:linear-gradient(150deg,#fff,#e8e9eb);color:#956316}body.light .rate-card{background:linear-gradient(110deg,#e5f7f6,#fff8e7);border-color:#60bfc0}body.light .rate-title,body.light .rate-numbers strong{color:#222}body.light .rate-meta{color:#5d7473}body.light .tabs{background:#fff}body.light .tab.active{background:linear-gradient(#fff2cb,#f8e5b2);color:#80530a}body.light .searchbox,body.light .select-wrap,body.light .table-card{background:#fff}body.light .searchbox input,body.light .select-wrap select{color:#202329}body.light .outline-btn,body.light .filter-btn{background:linear-gradient(#fff,#eceff2);color:#303741}body.light .table-caption{background:linear-gradient(90deg,#f6e3b2,#fff5dd);color:#77500d;border-color:#d7bb79}body.light th{background:linear-gradient(#f8e6b9,#ead39d);color:#4f370d}body.light td{color:#222831;border-bottom-color:#d9dde2;border-left-color:#e0e3e6}body.light tbody tr:nth-child(even){background:#f7f8f9}body.light tbody tr:hover{background:#e6f8f8}body.light .table-card{border-color:#d4d8dd}body.light .panel,body.light .stat-card{background:linear-gradient(150deg,#fff,#f5f6f7)}body.light .chip{background:#fff7e5;color:#77500d}body.light .app-dialog{background:#fff;color:#202329}body.light .app-dialog input,body.light .app-dialog select{background:#f4f5f6;color:#202329}body.light .preview-prices{background:#e9fbf9;color:#17575a}body.light .bottom-note{color:#7d6a43}
 @media(min-width:700px){.app-shell{padding-left:24px;padding-right:24px}.topbar{height:90px}.brand-mark{width:64px;height:64px}.brand-name{font-size:26px}.rate-card{padding:18px 22px}.rate-numbers strong{font-size:31px}.table-scroll{max-height:66vh}table{font-size:13px}th,td{padding:12px 13px}.tabs .tab{font-size:13px}.tab span{font-size:24px}}
 @media(max-width:410px){.app-shell{padding-left:9px;padding-right:9px}.brand-name{font-size:20px}.brand-mark{width:47px;height:47px}.brand-sub{font-size:10px}.filter-row{grid-template-columns:1fr 1.2fr}.filter-btn{grid-column:span 2}.advanced-filters{grid-template-columns:1fr 1fr}.advanced-filters label:last-child{grid-column:span 2}.rate-numbers strong{font-size:24px}.tab{font-size:10px}}
+/* Mobile viewport and content-fit corrections */
+html,body{width:100%;max-width:100%;overflow-x:hidden}
+.app-shell,main,.view{width:100%;max-width:100%;min-width:0}
+.app-shell{overflow-x:clip}
+.search-row,.filter-row,.advanced-filters,.action-row{min-width:0;max-width:100%}
+.searchbox,.select-wrap,.advanced-filters label{min-width:0}
+.filter-row{grid-template-columns:minmax(0,1fr) minmax(0,1.15fr) auto}
+.advanced-filters{grid-template-columns:repeat(3,minmax(0,1fr))}
+.table-card{width:100%;max-width:100%;min-width:0}
+.table-scroll{width:100%;max-width:100%;overflow-x:auto;overflow-y:auto;-webkit-overflow-scrolling:touch;touch-action:pan-x pan-y}
+table{width:max-content;min-width:100%;table-layout:auto}
+th,td{white-space:nowrap}
+.name-cell{white-space:normal;min-width:145px;max-width:240px;overflow-wrap:anywhere}
+.alphabet-filter{display:flex;gap:6px;overflow-x:auto;max-width:100%;padding:8px 2px 11px;margin:0 0 10px;scrollbar-width:thin;-webkit-overflow-scrolling:touch}
+.alphabet-filter button{flex:0 0 auto;min-width:34px;height:36px;padding:0 9px;border:1px solid #72551f;border-radius:10px;background:linear-gradient(160deg,#252a30,#171b20);color:#e8d29a;font:700 13px Tahoma,Arial,sans-serif}
+.alphabet-filter button.active{background:linear-gradient(180deg,#ffda69,#bd861a);color:#211707;border-color:#f1c04c;box-shadow:0 2px 8px #0006}
+body.light .alphabet-filter button{background:#fff;color:#73500f;border-color:#d9bd7c}
+body.light .alphabet-filter button.active{background:linear-gradient(#f8e6b9,#ead39d);color:#4f370d}
+@media(max-width:520px){
+ .app-shell{padding-left:10px;padding-right:10px}
+ .filter-row{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+ .filter-btn{grid-column:1/-1}
+ .advanced-filters{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .advanced-filters label:last-child{grid-column:1/-1}
+ .table-caption{gap:8px;flex-wrap:wrap}
+ .scroll-hint{white-space:normal}
+ .table-scroll{max-height:58vh}
+}
