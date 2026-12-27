@@ -227,6 +227,145 @@ function exportCsv(){
  const lines=[['الاسم','السعر القديم ل.س','السعر الجديد ل.ج','الدولار USD','القسم','المصدر'],...products.map(p=>[p.name,priceOld(p),priceNew(p),(settings.rate>0?priceNew(p)/settings.rate:0).toFixed(4),p.category,p.source||''])];
  download('markaz-sharaf-prices.csv','\ufeff'+lines.map(r=>r.map(v=>'"'+String(v).replace(/"/g,'""')+'"').join(',')).join('\r\n'),'text/csv;charset=utf-8');
 }
+
+let importedRows=[];
+function loadScript(src){
+ return new Promise((resolve,reject)=>{
+  const old=document.querySelector('script[data-lib="'+src+'"]');
+  if(old){if(old.dataset.loaded==='1')return resolve();old.addEventListener('load',resolve,{once:true});old.addEventListener('error',reject,{once:true});return;}
+  const el=document.createElement('script');el.src=src;el.async=true;el.dataset.lib=src;
+  el.onload=()=>{el.dataset.loaded='1';resolve();};el.onerror=reject;document.head.appendChild(el);
+ });
+}
+function latinDigits(s){return String(s||'').replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/[۰-۹]/g,d=>'۰۱۲۳۴۵۶۷۸۹'.indexOf(d));}
+function parsePriceToken(s){
+ const v=latinDigits(String(s||'')).replace(/[٬،]/g,',').replace(/[٫]/g,'.').replace(/[^0-9.,]/g,'').replace(/,/g,'');
+ const n=Number(v);return Number.isFinite(n)&&n>0?n:null;
+}
+function cleanImportedName(s){return String(s||'').replace(/[|؛،,:؛]/g,' ').replace(/\s+/g,' ').trim().replace(/^[#\-–—]+|[#\-–—]+$/g,'');}
+function addImported(name,price){
+ name=cleanImportedName(name);price=Number(price);
+ if(name.length<2||!Number.isFinite(price)||price<=0)return;
+ const key=normalizeArabic(name).toLowerCase();
+ if(importedRows.some(x=>normalizeArabic(x.name).toLowerCase()===key))return;
+ const match=products.find(p=>normalizeArabic(p.name).toLowerCase()===key);
+ importedRows.push({name,price,checked:true,matchId:match?.id||null});
+}
+function parseTextRows(text){
+ importedRows=[];
+ String(text||'').split(/\r?\n/).forEach(line=>{
+  const parts=line.split(/[|;\t]/).map(x=>x.trim()).filter(Boolean);
+  if(parts.length>=2){
+   const p1=parsePriceToken(parts[1]),p0=parsePriceToken(parts[0]);
+   if(p1)addImported(parts[0],p1);else if(p0)addImported(parts[1],p0);
+   return;
+  }
+  const nums=[...line.matchAll(/[0-9٠-٩۰-۹][0-9٠-٩۰-۹,٬٫.]*/g)];
+  if(!nums.length)return;
+  // OCR may read both halves of a printed row; retain each price/name pair for review.
+  for(let i=0;i<nums.length;i++){
+   const start=nums[i].index,end=start+nums[i][0].length;
+   const before=line.slice(i?nums[i-1].index+nums[i-1][0].length:0,start);
+   const after=line.slice(end,i+1<nums.length?nums[i+1].index:line.length);
+   const name=cleanImportedName((after.length>=before.length?after:before));
+   addImported(name,parsePriceToken(nums[i][0]));
+  }
+ });
+}
+function parseOcrWords(data){
+ importedRows=[];
+ const lines=data?.lines||[];
+ for(const line of lines){
+  const words=(line.words||[]).filter(w=>w.text&&w.confidence>15);
+  if(!words.length)continue;
+  const mid=((line.bbox?.x0||0)+(line.bbox?.x1||0))/2;
+  for(const side of [words.filter(w=>(w.bbox.x0+w.bbox.x1)/2<mid),words.filter(w=>(w.bbox.x0+w.bbox.x1)/2>=mid)]){
+   if(!side.length)continue;
+   const text=side.sort((a,b)=>a.bbox.x0-b.bbox.x0).map(w=>w.text).join(' ');
+   const nums=[...text.matchAll(/[0-9٠-٩۰-۹][0-9٠-٩۰-۹,٬٫.]*/g)];
+   if(!nums.length)continue;
+   const m=nums[0],name=cleanImportedName(text.replace(m[0],''));
+   addImported(name,parsePriceToken(m[0]));
+  }
+ }
+}
+function renderImportRows(){
+ $('importRows').innerHTML=importedRows.map((r,i)=>{
+  const status=r.matchId?'سيتم تحديث السعر':'صنف جديد';
+  return '<tr><td><input type="checkbox" data-import-check="'+i+'" '+(r.checked?'checked':'')+'></td><td><input class="import-name" data-import-name="'+i+'" value="'+esc(r.name)+'"></td><td><input class="import-price" data-import-price="'+i+'" type="number" min="0.01" step="0.01" value="'+esc(r.price)+'"></td><td>'+status+'</td></tr>';
+ }).join('');
+ $('importStatus').textContent='تم استخراج '+importedRows.length+' صنفاً. راجع النتائج وعدّل أي اسم أو سعر قبل التطبيق.';
+}
+async function startImageImport(file){
+ openDialog('importDialog');$('importStatus').textContent='جارٍ قراءة الصورة واستخراج النص العربي…';$('importRows').innerHTML='';
+ try{
+  await loadScript('https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js');
+  if(!window.Tesseract)throw Error('OCR unavailable');
+  const result=await window.Tesseract.recognize(file,'ara+eng',{logger:m=>{if(m.status==='recognizing text')$('importStatus').textContent='استخراج النص: '+Math.round((m.progress||0)*100)+'٪';}});
+  parseOcrWords(result.data);if(!importedRows.length)parseTextRows(result.data.text||'');
+  renderImportRows();
+  if(!importedRows.length)$('importStatus').textContent='لم نستطع تحديد أسماء وأسعار كافية. جرّب صورة أوضح أو استورد ملف Excel/CSV.';
+ }catch(e){console.error(e);$('importStatus').textContent='تعذر تشغيل التعرف الضوئي. يلزم اتصال بالإنترنت لأول تحميل لمحرك OCR؛ يمكنك استخدام ملف CSV أو Excel بدلاً منه.';}
+}
+async function startDocumentImport(file){
+ openDialog('importDialog');$('importStatus').textContent='جارٍ قراءة المستند…';$('importRows').innerHTML='';
+ try{
+  const ext=(file.name.split('.').pop()||'').toLowerCase();let text='';
+  if(ext==='csv'||ext==='tsv'||ext==='txt')text=await file.text();
+  else if(ext==='json'){
+   const d=JSON.parse(await file.text());const arr=Array.isArray(d)?d:(d.products||[]);
+   importedRows=[];arr.forEach(p=>addImported(p.name||p.title,p.priceNew??p.price??p.priceOld));renderImportRows();return;
+  }else if(ext==='xlsx'||ext==='xls'){
+   await loadScript('https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js');
+   const wb=window.XLSX.read(await file.arrayBuffer(),{type:'array'}),rows=window.XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{header:1});
+   importedRows=[];rows.forEach(row=>{if(row.length>=2){const a=String(row[0]??''),b=parsePriceToken(row[1]);const c=parsePriceToken(row[0]),d=String(row[1]??'');if(b)addImported(a,b);else if(c)addImported(d,c);}});renderImportRows();return;
+  }else if(ext==='pdf'){
+   await loadScript('https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js');
+   const pdfjs=window.pdfjsLib;if(!pdfjs)throw Error('PDF reader unavailable');
+   pdfjs.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+   const pdf=await pdfjs.getDocument({data:await file.arrayBuffer()}).promise,parts=[];
+   for(let i=1;i<=pdf.numPages;i++){const page=await pdf.getPage(i),content=await page.getTextContent();parts.push(content.items.map(x=>x.str).join(' '));}
+   text=parts.join('\n');
+  }else throw Error('unsupported');
+  parseTextRows(text);renderImportRows();
+  if(!importedRows.length)$('importStatus').textContent='لم نعثر على صفوف باسم وسعر. تأكد من تنسيق المستند أو استخدم صورة واضحة.';
+ }catch(e){console.error(e);$('importStatus').textContent='تعذر قراءة المستند. يدعم التطبيق CSV وTXT وJSON وExcel وPDF؛ ملفات PDF المصورة تحتاج إلى استيرادها كصورة.';}
+}
+function applyImported(onlyNew=false){
+ document.querySelectorAll('[data-import-name]').forEach(el=>{const i=Number(el.dataset.importName);if(importedRows[i])importedRows[i].name=el.value.trim();});
+ document.querySelectorAll('[data-import-price]').forEach(el=>{const i=Number(el.dataset.importPrice);if(importedRows[i])importedRows[i].price=Number(el.value);});
+ document.querySelectorAll('[data-import-check]').forEach(el=>{const i=Number(el.dataset.importCheck);if(importedRows[i])importedRows[i].checked=el.checked;});
+ let updated=0,added=0,skipped=0;
+ for(const r of importedRows){
+  if(!r.checked||!r.name||!Number.isFinite(r.price)||r.price<=0){skipped++;continue;}
+  const match=products.find(p=>normalizeArabic(p.name).toLowerCase()===normalizeArabic(r.name).toLowerCase());
+  if(match){if(!onlyNew){match.priceNew=r.price;updated++;}else skipped++;}
+  else{products.push({id:Date.now()+added,name:r.name,priceNew:r.price,category:categoryOf(r.name),source:'مستورد من قائمة',custom:true});added++;}
+ }
+ if(!updated&&!added){toast('لم يتم تطبيق أي تغيير');return;}
+ save();renderTable();renderHome();renderCategories();renderStats();dismissDialog('importDialog');
+ toast('تم تحديث '+updated+' وإضافة '+added+' صنفاً'+(skipped?' · تم تجاوز '+skipped:''));
+}
+async function exportExcel(){
+ try{
+  await loadScript('https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js');
+  const rows=[['اسم الصنف','السعر القديم (ل.س)','السعر الجديد (ل.ج)','USD ($)','القسم','المصدر'],...products.map(p=>[p.name,priceOld(p),priceNew(p),Number(priceUsd(p).toFixed(4)),p.category,p.source||''])];
+  const wb=window.XLSX.utils.book_new();window.XLSX.utils.book_append_sheet(wb,window.XLSX.utils.aoa_to_sheet(rows),'الأسعار');window.XLSX.writeFile(wb,'markaz-sharaf-prices.xlsx');
+ }catch(e){console.error(e);exportCsv();toast('تم تصدير CSV المتوافق مع Excel بدلاً من XLSX');}
+}
+function exportPdf(){
+ const rows=products.map((p,i)=>'<tr><td>'+(i+1)+'</td><td>'+esc(p.name)+'</td><td>'+fmt(priceOld(p),0)+'</td><td>'+fmt(priceNew(p),0)+'</td><td>'+fmt(priceUsd(p),3)+'</td></tr>').join('');
+ const w=window.open('','_blank');if(!w){toast('اسمح بفتح نافذة الطباعة لتصدير PDF');return;}
+ w.document.write('<!doctype html><html lang="ar" dir="rtl"><meta charset="utf-8"><title>أسعار مركز شرف</title><style>body{font-family:Tahoma,Arial;padding:20px;color:#111}h2{text-align:center}table{width:100%;border-collapse:collapse}td,th{border:1px solid #777;padding:7px;text-align:center}th{background:#eee}@media print{button{display:none}}</style><h2>مركز شرف — قائمة الأسعار</h2><p>سعر الدولار: '+fmt(settings.rate)+' ل.ج</p><table><thead><tr><th>#</th><th>اسم الصنف</th><th>قديم</th><th>جديد</th><th>USD</th></tr></thead><tbody>'+rows+'</tbody></table><script>window.onload=()=>window.print()<\\/script></html>');
+ w.document.close();
+}
+async function sharePrices(){
+ const csv='\ufeff'+[['الاسم','السعر القديم','السعر الجديد','USD','القسم'],...products.map(p=>[p.name,priceOld(p),priceNew(p),priceUsd(p).toFixed(3),p.category])].map(r=>r.map(v=>'"'+String(v).replace(/"/g,'""')+'"').join(',')).join('\r\n');
+ const file=new File([csv],'markaz-sharaf-prices.csv',{type:'text/csv;charset=utf-8'});
+ if(navigator.share&&(!navigator.canShare||navigator.canShare({files:[file]}))){try{await navigator.share({title:'قائمة أسعار مركز شرف',text:'قائمة الأسعار الحالية',files:[file]});return;}catch(e){if(e.name==='AbortError')return;}}
+ download(file.name,csv,file.type);toast('تم تجهيز ملف الأسعار للمشاركة');
+}
+
 function importBackup(f){
  const r=new FileReader();
  r.onload=()=>{
