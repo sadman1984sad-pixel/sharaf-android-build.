@@ -254,6 +254,10 @@ function wire(){
  $('addBtn').onclick=()=>openProduct();
  $('categoryAddProduct').onclick=()=>{switchView('prices');openProduct();};
  $('productForm').addEventListener('submit',saveProduct);
+ $('productCloseBtn').onclick=()=>dismissDialog('productDialog');
+ $('productCancelBtn').onclick=()=>dismissDialog('productDialog');
+ $('rateCloseBtn').onclick=()=>dismissDialog('rateDialog');
+ $('rateCancelBtn').onclick=()=>dismissDialog('rateDialog');
  $('productPrice').addEventListener('input',updatePreview);
  $('rateEditBtn').onclick=()=>{$('quickRate').value=settings.rate;$('marketRateValue').textContent=fmt(settings.rate);$('officialRateValue').textContent=settings.officialRate?fmt(settings.officialRate):'—';$('rateUpdatedAt').textContent='آخر تحديث: '+(settings.rateDate||'غير متوفر');openDialog('rateDialog');refreshRates();};
  $('refreshRatesBtn').onclick=refreshRates;
