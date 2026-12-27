@@ -47,7 +47,7 @@ jobs:
             density="${spec%%:*}"
             size="${spec##*:}"
             mkdir -p "android/app/src/main/res/mipmap-${density}"
-            convert "www/assets/brand-emblem.jpg" -background none -resize "${size}x${size}" "android/app/src/main/res/mipmap-${density}/ic_launcher.png"
+            convert -background none "www/assets/icon.svg" -resize "${size}x${size}" "android/app/src/main/res/mipmap-${density}/ic_launcher.png"
             cp "android/app/src/main/res/mipmap-${density}/ic_launcher.png" "android/app/src/main/res/mipmap-${density}/ic_launcher_round.png"
           done
           rm -f android/app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml android/app/src/main/res/mipmap-anydpi-v26/ic_launcher_round.xml
