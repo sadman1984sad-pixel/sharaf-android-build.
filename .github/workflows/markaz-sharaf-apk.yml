@@ -5,6 +5,7 @@ on:
       - build/markaz-sharaf-demo-20261227
       - design/premium-dashboard-ui-reference-20261227
       - fix/currency-columns-alphabet-sort-20261227
+      - fix/navigation-rate-refresh-edit-actions-20261227
     paths:
       - 'markaz-sharaf/**'
       - '.github/workflows/markaz-sharaf-apk.yml'
@@ -67,7 +68,7 @@ jobs:
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: markaz-sharaf-v0.2.1-debug-apk
+          name: markaz-sharaf-v0.2.2-debug-apk
           path: markaz-sharaf/android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 14
