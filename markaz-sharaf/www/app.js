@@ -43,7 +43,10 @@ function init(){
  wire();
 }
 function renderRateMeta(){
- $('rateMeta').textContent='آخر تحديث: '+(settings.rateDate||'غير محدد')+' · '+(settings.rateLabel||'يدوي');
+ $('rateMeta').textContent='السوق: '+fmt(settings.rate)+' ل.ج · المركزي: '+(settings.officialRate?fmt(settings.officialRate):'—')+' ل.ج';
+ if($('marketRateValue'))$('marketRateValue').textContent=fmt(settings.rate);
+ if($('officialRateValue'))$('officialRateValue').textContent=settings.officialRate?fmt(settings.officialRate):'—';
+ if($('rateUpdatedAt'))$('rateUpdatedAt').textContent='آخر تحديث: '+(settings.rateDate||'غير محدد');
 }
 function renderCategories(){
  const sel=$('categoryFilter'),cur=sel.value||'all';
@@ -82,7 +85,7 @@ function filtered(){
  return list;
 }
 function rowHtml(p,i,edit=false){
- return '<tr><td>'+(i+1)+'</td><td class="name-cell">'+esc(p.name)+'</td><td class="price-old">'+fmt(priceOld(p),0)+'</td><td class="price-new">'+fmt(priceNew(p),0)+'</td><td class="price-usd">$ '+fmt(priceUsd(p),3)+'</td>'+(edit?'<td><button class="edit-row" data-edit="'+p.id+'" title="تعديل" aria-label="تعديل"><svg viewBox="0 0 24 24"><path d="m4 16-.8 4.8L8 20l11-11-4-4Z"/><path d="m13.5 6.5 4 4"/></svg></button></td>':'')+'</tr>';
+ return '<tr><td>'+(i+1)+'</td><td class="name-cell"><div class="name-cell-wrap"><span>'+esc(p.name)+'</span>'+(edit?'<button type="button" class="edit-row" data-edit="'+p.id+'" title="تعديل الاسم والسعر والقسم" aria-label="تعديل الصنف">✎ تعديل</button>':'')+'</div></td><td class="price-old">'+fmt(priceOld(p),0)+'</td><td class="price-new">'+fmt(priceNew(p),0)+'</td><td class="price-usd">$ '+fmt(priceUsd(p),3)+'</td></tr>';
 }
 function renderTable(){
  const list=filtered();
