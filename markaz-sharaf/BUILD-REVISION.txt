@@ -2,3 +2,4 @@ Markaz Sharaf 0.2.2
 - Android/back-button navigation and dialog cancel/close fixes.
 - Live market and Central Bank USD rates with manual market-rate override.
 - Visible per-product edit button for name, price and category.
+Final validation: explicit cancel controls bypass required-field validation.
