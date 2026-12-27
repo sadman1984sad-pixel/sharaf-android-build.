@@ -248,3 +248,15 @@ body.light .app-dialog{background:#fff;color:#202329}
  .rate-numbers strong{font-size:18px}
  .table-scroll{max-height:53vh}
 }
+/* Content-sized table columns: keep names compact and prevent wide empty gaps. */
+.table-scroll table{width:max-content;min-width:100%;table-layout:auto}
+.table-scroll th:first-child,.table-scroll td:first-child{width:1%;min-width:38px;white-space:nowrap}
+.table-scroll th:nth-child(2),.table-scroll td.name-cell{
+ width:1%;min-width:112px;max-width:170px;white-space:normal;
+ overflow-wrap:anywhere;text-overflow:clip;line-height:1.45
+}
+.table-scroll th:not(:first-child):not(:nth-child(2)),
+.table-scroll td:not(:first-child):not(.name-cell){
+ width:1%;min-width:82px;white-space:nowrap
+}
+.table-scroll td.name-cell{font-weight:800}

@@ -1,2 +1,2 @@
-Markaz Sharaf 0.2.0
-Premium UI redesign based on approved brand concept.
+Markaz Sharaf 0.2.1
+Correct new/old pound conversion, compact table columns, and Arabic alphabetic sorting.

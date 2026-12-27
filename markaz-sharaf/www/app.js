@@ -7,10 +7,17 @@ let settings={rate:DEFAULT_RATE,rateDate:'27-12-2026',rateLabel:'سعر قابل
 let activeLetter='all',wired=false;
 const $=id=>document.getElementById(id);
 const fmt=(n,d=2)=>new Intl.NumberFormat('en-US',{minimumFractionDigits:d,maximumFractionDigits:d}).format(Number(n)||0);
-const priceNew=p=>Number(p.priceOld||0)/100;
+// Product source prices are stored in the new Syrian pound.
+const priceNew=p=>Number(p.priceNew ?? p.priceOld ?? 0);
+const priceOld=p=>priceNew(p)*100;
 const priceUsd=p=>settings.rate>0?priceNew(p)/settings.rate:0;
 function categoryOf(n){if(n.startsWith('فحم'))return'فحم';if(n.startsWith('معسل')||n.startsWith('موال'))return'معسل';if(n.startsWith('قداحات')||n.startsWith('دفاتر')||n.startsWith('سفان')||n.startsWith('دفائر'))return'إكسسوارات';return'دخان';}
-function parseRows(raw){return raw.trim().split(/\r?\n/).filter(Boolean).map((line,i)=>{const [name,price,source]=line.split('|');return{id:i+1,name:name.trim(),priceOld:Number(price),category:categoryOf(name.trim()),source:source||'القائمة الأصلية',custom:false};});}
+function parseRows(raw){return raw.trim().split(/\r?\n/).filter(Boolean).map((line,i)=>{const [name,price,source]=line.split('|');return{id:i+1,name:name.trim(),priceNew:Number(price),category:categoryOf(name.trim()),source:source||'القائمة الأصلية',custom:false};});}
+function normalizeProduct(p){
+ const normalized={...p,priceNew:Number(p.priceNew ?? p.priceOld ?? 0)};
+ delete normalized.priceOld;
+ return normalized;
+}
 function save(){localStorage.setItem(STORAGE_PRODUCTS,JSON.stringify(products));localStorage.setItem(STORAGE_SETTINGS,JSON.stringify(settings));}
 function toast(msg){const t=$('toast');if(!t)return;t.textContent=msg;t.classList.add('show');clearTimeout(toast.timer);toast.timer=setTimeout(()=>t.classList.remove('show'),2500);}
 function esc(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
@@ -20,7 +27,8 @@ async function load(){
   const raw=await fetch('./products.psv').then(r=>{if(!r.ok)throw Error('products.psv');return r.text();});
   originalProducts=parseRows(raw);
   const saved=localStorage.getItem(STORAGE_PRODUCTS);
-  products=saved?JSON.parse(saved):originalProducts.map(x=>({...x}));
+  const stored=saved?JSON.parse(saved):originalProducts.map(x=>({...x}));
+  products=Array.isArray(stored)?stored.map(normalizeProduct):originalProducts.map(x=>({...x}));
   const ss=localStorage.getItem(STORAGE_SETTINGS);
   if(ss)settings={...settings,...JSON.parse(ss)};
   if(!Array.isArray(products))products=originalProducts.map(x=>({...x}));
@@ -58,13 +66,14 @@ function filtered(){
  if(activeLetter!=='all')list=list.filter(p=>normalizeArabic(p.name.trim().charAt(0))===activeLetter);
  if(cat!=='all')list=list.filter(p=>p.category===cat);
  if(src!=='all')list=list.filter(p=>p.source===src);
- if(Number.isFinite(min))list=list.filter(p=>p.priceOld>=min);
- if(Number.isFinite(max))list=list.filter(p=>p.priceOld<=max);
- const s=$('sortSelect').value;
+ if(Number.isFinite(min))list=list.filter(p=>priceOld(p)>=min);
+ if(Number.isFinite(max))list=list.filter(p=>priceOld(p)<=max);
+ // Choosing an initial letter always presents that group in Arabic alphabetical order.
+ const s=activeLetter!=='all'?'name':$('sortSelect').value;
  list.sort((a,b)=>{
   if(s==='name')return a.name.localeCompare(b.name,'ar');
-  if(s==='oldAsc')return a.priceOld-b.priceOld;
-  if(s==='oldDesc')return b.priceOld-a.priceOld;
+  if(s==='oldAsc')return priceOld(a)-priceOld(b);
+  if(s==='oldDesc')return priceOld(b)-priceOld(a);
   if(s==='newAsc')return priceNew(a)-priceNew(b);
   if(s==='usdAsc')return priceUsd(a)-priceUsd(b);
   if(s==='usdDesc')return priceUsd(b)-priceUsd(a);
@@ -73,7 +82,7 @@ function filtered(){
  return list;
 }
 function rowHtml(p,i,edit=false){
- return '<tr><td>'+(i+1)+'</td><td class="name-cell">'+esc(p.name)+'</td><td class="price-old">'+fmt(p.priceOld,0)+'</td><td class="price-new">'+fmt(priceNew(p))+'</td><td class="price-usd">$ '+fmt(priceUsd(p),3)+'</td>'+(edit?'<td><button class="edit-row" data-edit="'+p.id+'" title="تعديل" aria-label="تعديل"><svg viewBox="0 0 24 24"><path d="m4 16-.8 4.8L8 20l11-11-4-4Z"/><path d="m13.5 6.5 4 4"/></svg></button></td>':'')+'</tr>';
+ return '<tr><td>'+(i+1)+'</td><td class="name-cell">'+esc(p.name)+'</td><td class="price-old">'+fmt(priceOld(p),0)+'</td><td class="price-new">'+fmt(priceNew(p),0)+'</td><td class="price-usd">$ '+fmt(priceUsd(p),3)+'</td>'+(edit?'<td><button class="edit-row" data-edit="'+p.id+'" title="تعديل" aria-label="تعديل"><svg viewBox="0 0 24 24"><path d="m4 16-.8 4.8L8 20l11-11-4-4Z"/><path d="m13.5 6.5 4 4"/></svg></button></td>':'')+'</tr>';
 }
 function renderTable(){
  const list=filtered();
@@ -87,8 +96,8 @@ function renderHome(){
 }
 function renderStats(){
  const total=products.length;
- const max=total?Math.max(...products.map(p=>Number(p.priceOld)||0)):0;
- const min=total?Math.min(...products.map(p=>Number(p.priceOld)||0)):0;
+ const max=total?Math.max(...products.map(p=>priceOld(p))):0;
+ const min=total?Math.min(...products.map(p=>priceOld(p))):0;
  $('statTotal').textContent=total;
  $('statHigh').textContent=fmt(max,0);
  $('statLow').textContent=fmt(min,0);
@@ -113,20 +122,20 @@ function openProduct(p){
  $('productDialogTitle').textContent=p?'تعديل صنف':'إضافة صنف جديد';
  $('productId').value=p?.id||'';
  $('productName').value=p?.name||'';
- $('productPrice').value=p?.priceOld??'';
+ $('productPrice').value=p?.priceNew??p?.priceOld??'';
  $('productCategory').value=p?.category||categories[0];
  updatePreview();$('productDialog').showModal();
 }
 function updatePreview(){
  const v=Number($('productPrice').value||0);
- $('pricePreview').textContent='السعر الجديد: '+fmt(v/100)+' ل.ج · الدولار: $ '+fmt((v/100)/settings.rate,3);
+ $('pricePreview').textContent='السعر الجديد: '+fmt(v,0)+' ل.ج · القديم: '+fmt(v*100,0)+' ل.س · الدولار: $ '+fmt(settings.rate>0?v/settings.rate:0,3);
 }
 function saveProduct(e){
  e.preventDefault();
  const id=Number($('productId').value),name=$('productName').value.trim(),price=Number($('productPrice').value),category=$('productCategory').value;
  if(!name||!Number.isFinite(price)||price<0){toast('تحقق من اسم الصنف والسعر');return;}
- if(id){const p=products.find(x=>x.id===id);if(p){p.name=name;p.priceOld=price;p.category=category;}}
- else products.push({id:Date.now(),name,priceOld:price,category,source:'مضاف يدوياً',custom:true});
+ if(id){const p=products.find(x=>x.id===id);if(p){p.name=name;p.priceNew=price;p.category=category;}}
+ else products.push({id:Date.now(),name,priceNew:price,category,source:'مضاف يدوياً',custom:true});
  save();$('productDialog').close();renderTable();renderHome();renderCategories();renderStats();toast(id?'تم تعديل الصنف':'تمت إضافة الصنف');
 }
 function saveRate(v){
@@ -140,16 +149,16 @@ function download(n,c,t){
  const b=new Blob([c],{type:t}),u=URL.createObjectURL(b),a=document.createElement('a');
  a.href=u;a.download=n;a.click();setTimeout(()=>URL.revokeObjectURL(u),1000);
 }
-function exportJson(){download('markaz-sharaf-backup.json',JSON.stringify({version:1,settings,categories,products},null,2),'application/json;charset=utf-8');}
+function exportJson(){download('markaz-sharaf-backup.json',JSON.stringify({version:2,settings,categories,products},null,2),'application/json;charset=utf-8');}
 function exportCsv(){
- const lines=[['الاسم','السعر القديم ل.س','السعر الجديد ل.ج','الدولار USD','القسم','المصدر'],...products.map(p=>[p.name,p.priceOld,(p.priceOld/100).toFixed(2),((p.priceOld/100)/settings.rate).toFixed(4),p.category,p.source||''])];
+ const lines=[['الاسم','السعر القديم ل.س','السعر الجديد ل.ج','الدولار USD','القسم','المصدر'],...products.map(p=>[p.name,priceOld(p),priceNew(p),(settings.rate>0?priceNew(p)/settings.rate:0).toFixed(4),p.category,p.source||''])];
  download('markaz-sharaf-prices.csv','\ufeff'+lines.map(r=>r.map(v=>'"'+String(v).replace(/"/g,'""')+'"').join(',')).join('\r\n'),'text/csv;charset=utf-8');
 }
 function importBackup(f){
  const r=new FileReader();
  r.onload=()=>{
   try{const d=JSON.parse(r.result);if(!Array.isArray(d.products))throw Error();
-   products=d.products;categories=Array.isArray(d.categories)?d.categories:categories;settings={...settings,...(d.settings||{})};
+   products=d.products.map(normalizeProduct);categories=Array.isArray(d.categories)?d.categories:categories;settings={...settings,...(d.settings||{})};
    save();init();toast('تم استيراد النسخة الاحتياطية');
   }catch{toast('ملف النسخة الاحتياطية غير صالح');}
  };
