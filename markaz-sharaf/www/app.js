@@ -203,7 +203,7 @@ async function refreshRates(){
   saveRate(market,'market');
   settings.officialRate=official;settings.officialRateDate=d.official.date||d.date||'';
   settings.rateDate=d.updated_at||settings.rateDate;settings.rateLabel='سوق دمشق — جهات سورية';
-  save();
+  save();renderRateMeta();
   $('marketRateValue').textContent=fmt(market);
   $('officialRateValue').textContent=fmt(official);
   $('quickRate').value=market.toFixed(2);
