@@ -441,11 +441,20 @@ function ocrQuality(result){
  return rows.length*100+avg-low*25;
 }
 async function makeOcrWorker(){
- await loadScript('https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js');
+ const bundled=window.MARKAZ_OCR_BUNDLED===true;
+ const script=bundled?'./assets/tesseract/tesseract.min.js':'https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js';
+ await loadScript(script);
  if(!window.Tesseract?.createWorker)throw new Error('OCR engine unavailable');
- return window.Tesseract.createWorker('ara+eng',1,{logger:m=>{
+ const options={logger:m=>{
   if(m.status==='recognizing text')$('importStatus').textContent='تحليل الصورة: '+Math.round((m.progress||0)*100)+'٪';
- }});
+ }};
+ if(bundled){
+  options.workerPath='./assets/tesseract/worker.min.js';
+  options.corePath='./assets/tesseract/core';
+  options.langPath='./assets/tesseract/lang';
+  options.workerBlobURL=false;
+ }
+ return window.Tesseract.createWorker('ara+eng',1,options);
 }
 async function recognizeCanvas(worker,canvas,sourceImage,pageMode){
  const T=window.Tesseract;
@@ -463,7 +472,7 @@ function shouldRetryOcr(result){
 async function startImageImport(files){
  const selected=Array.from(files||[]).filter(file=>file&&file.type.startsWith('image/'));
  if(!selected.length)return;
- openDialog('importDialog');$('importStatus').textContent='جارٍ تحميل قارئ العربية الاحترافي…';$('importRows').innerHTML='';
+ openDialog('importDialog');$('importStatus').textContent=window.MARKAZ_OCR_BUNDLED===true?'جارٍ تشغيل قارئ العربية المدمج محلياً…':'جارٍ تحميل قارئ العربية عبر الإنترنت…';$('importRows').innerHTML='';
  let worker=null;
  try{
   worker=await makeOcrWorker();
@@ -484,7 +493,7 @@ async function startImageImport(files){
   collected.forEach(row=>addImported(row.name,row.price,{rawName:row.rawName,confidence:row.confidence,sourceImage:row.sourceImage,rowNumber:row.rowIndex}));
   renderImportRows();
   if(!importedRows.length)$('importStatus').textContent='لم نتمكن من تحديد خلايا أسعار موثوقة. جرّب صورة أوضح أو ملف Excel/CSV.';
- }catch(e){console.error(e);$('importStatus').textContent='تعذر تشغيل القارئ. تحقق من اتصال الإنترنت ثم أعد المحاولة.';}
+ }catch(e){console.error(e);$('importStatus').textContent=window.MARKAZ_OCR_BUNDLED===true?'تعذر تشغيل القارئ العربي المدمج. أعد المحاولة أو أرسل صورة أوضح.':'تعذر تشغيل القارئ. تحقق من اتصال الإنترنت ثم أعد المحاولة.';}
  finally{if(worker)try{await worker.terminate();}catch(e){console.warn(e);}}
 }
 async function nativePdfWords(page,content){
