@@ -65,8 +65,14 @@
   }
   function findNumericColumns(rows,medianHeight,imageWidth){
     const entries=[];
+    const nearLimit=Math.max(26,medianHeight*5);
     rows.forEach((row,rowIndex)=>row.words.forEach(item=>{
-      if(isNumberWord(item.text))entries.push({cx:item.box.cx,rowIndex,item});
+      if(!isNumberWord(item.text))return;
+      const textWords=row.words.filter(other=>!isNumberWord(other.text));
+      const left=textWords.reduce((best,other)=>Math.min(best,other.box.x1<=item.box.x0?item.box.x0-other.box.x1:Infinity),Infinity);
+      const right=textWords.reduce((best,other)=>Math.min(best,other.box.x0>=item.box.x1?other.box.x0-item.box.x1:Infinity),Infinity);
+      const embedded=left<nearLimit&&right<nearLimit;
+      entries.push({cx:item.box.cx,rowIndex,item,embedded});
     }));
     if(!entries.length)return [];
     const tolerance=Math.max(16,medianHeight*0.9,imageWidth*0.018);
@@ -82,8 +88,13 @@
     const minRows=Math.max(2,Math.ceil(maxRows*0.32));
     let candidates=clusters.filter(c=>c.rows.size>=minRows);
     if(!candidates.length)candidates=clusters.slice().sort((a,b)=>b.rows.size-a.rows.size).slice(0,Math.min(2,clusters.length));
+    candidates=candidates.map(cluster=>{
+      const embeddedRatio=cluster.entries.filter(x=>x.embedded).length/cluster.entries.length;
+      return {...cluster,embeddedRatio};
+    }).filter(cluster=>cluster.embeddedRatio<0.42);
     candidates.sort((a,b)=>b.rows.size-a.rows.size||a.cx-b.cx);
-    return candidates.slice(0,4).map(c=>({cx:c.cx,rows:c.rows.size,tolerance}));
+    // Product/variant codes embedded between words are text, not price columns.
+    return candidates.slice(0,2).map(c=>({cx:c.cx,rows:c.rows.size,tolerance}));
   }
   function groupTextSegments(items,medianHeight){
     if(!items.length)return [];
