@@ -338,3 +338,10 @@ body.light .edit-row{background:#fff5d8;color:#78520b;border-color:#d5b76e}
 @media(max-width:390px){.products-layout{grid-template-columns:35px minmax(0,1fr);gap:5px}.products-layout>.alphabet-panel{padding:6px 3px}.products-layout>.alphabet-panel .alphabet-filter button{height:23px;flex-basis:23px;font-size:9px}.import-comparison{font-size:8px}}
 
 .image-source-actions{display:grid;grid-template-columns:1fr;gap:12px;margin:18px 0}.image-source-actions button{min-height:58px;width:100%;font-size:15px}.image-source-actions .camera-btn{background:linear-gradient(135deg,#087d78,#07545a)}
+
+.import-preview .import-match{display:block;width:100%;min-width:125px;max-width:210px;margin:4px auto 0;border:1px solid #8a6b2e;border-radius:7px;background:#252b32;color:#f6e3b0;padding:7px;font-size:9px}
+.import-preview .import-comparison{font-size:8px;line-height:1.5;white-space:normal}
+.confidence-high{color:#8fe1c6!important}.confidence-mid{color:#f0d17c!important}.confidence-low{color:#ff9b9b!important}
+.import-remove{width:30px;height:30px;border:1px solid #8b4242;border-radius:8px;background:#361d20;color:#ffaaaa;font-size:21px;line-height:1;cursor:pointer}
+.import-preview td{vertical-align:middle}
+.import-preview tr.similar-import{background:rgba(225,174,55,.08)}
