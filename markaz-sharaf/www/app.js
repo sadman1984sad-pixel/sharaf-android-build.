@@ -303,16 +303,35 @@ function parseOcrWords(data){
  importedRows=[];
  const lines=data?.lines||[];
  for(const line of lines){
-  const words=(line.words||[]).filter(w=>w.text&&w.confidence>15);
+  const words=(line.words||[]).filter(w=>w.text&&w.confidence>25&&w.bbox).sort((a,b)=>a.bbox.x0-b.bbox.x0);
   if(!words.length)continue;
-  const mid=((line.bbox?.x0||0)+(line.bbox?.x1||0))/2;
-  for(const side of [words.filter(w=>(w.bbox.x0+w.bbox.x1)/2<mid),words.filter(w=>(w.bbox.x0+w.bbox.x1)/2>=mid)]){
-   if(!side.length)continue;
-   const text=side.sort((a,b)=>a.bbox.x0-b.bbox.x0).map(w=>w.text).join(' ');
-   const nums=[...text.matchAll(/[0-9٠-٩۰-۹][0-9٠-٩۰-۹,٬٫.]*/g)];
-   if(!nums.length)continue;
-   const m=nums[0],name=cleanImportedName(text.replace(m[0],''));
-   addImported(name,parsePriceToken(m[0]));
+  const isNum=w=>/^[0-9٠-٩۰-۹][0-9٠-٩۰-۹,٬٫.]*$/.test(String(w.text).replace(/[\s$ل.ج]/g,''));
+  const nums=words.map((w,i)=>({w,i})).filter(x=>isNum(x.w));
+  if(!nums.length)continue;
+  const segments=[];
+  let start=0;
+  for(const n of nums){
+   if(n.i>start){const group=words.slice(start,n.i);if(group.length)segments.push({words:group,left:group[0].bbox.x0,right:group[group.length-1].bbox.x1});}
+   start=n.i+1;
+  }
+  if(start<words.length){const group=words.slice(start);segments.push({words:group,left:group[0].bbox.x0,right:group[group.length-1].bbox.x1});}
+  const pairs=[];
+  for(const n of nums){
+   const center=(n.w.bbox.x0+n.w.bbox.x1)/2;
+   for(const seg of segments){
+    const gap=seg.right<center? n.w.bbox.x0-seg.right : seg.left-n.w.bbox.x1;
+    if(gap>=-2)pairs.push({n,seg,gap});
+   }
+  }
+  pairs.sort((a,b)=>a.gap-b.gap);
+  const usedNums=new Set(),usedSegs=new Set();
+  for(const pair of pairs){
+   if(usedNums.has(pair.n.i)||usedSegs.has(pair.seg))continue;
+   const name=cleanImportedName(pair.seg.words.map(w=>w.text).join(' '));
+   const price=parsePriceToken(pair.n.w.text);
+   if(name.length<2||!price)continue;
+   addImported(name,price);
+   usedNums.add(pair.n.i);usedSegs.add(pair.seg);
   }
  }
 }
