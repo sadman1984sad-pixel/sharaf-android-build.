@@ -327,13 +327,21 @@ function renderImportRows(){
  const exactCount=importedRows.filter(r=>r.matchId).length,similarCount=importedRows.filter(r=>!r.matchId&&(r.similar||[]).length).length;
  $('importStatus').textContent='استخرجنا '+importedRows.length+' صنفاً: '+exactCount+' مطابقاً و'+similarCount+' اسماً متشابهاً يحتاج مراجعتك. لن ندمج المتشابه تلقائياً.';
 }
-async function startImageImport(file){
- openDialog('importDialog');$('importStatus').textContent='جارٍ قراءة الصورة واستخراج النص العربي…';$('importRows').innerHTML='';
+async function startImageImport(files){
+ const selected=Array.from(files||[]).filter(file=>file&&file.type.startsWith('image/'));
+ if(!selected.length)return;
+ openDialog('importDialog');$('importStatus').textContent='جارٍ تجهيز '+selected.length+' صورة…';$('importRows').innerHTML='';
  try{
   await loadScript('https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js');
   if(!window.Tesseract)throw Error('OCR unavailable');
-  const result=await window.Tesseract.recognize(file,'ara+eng',{logger:m=>{if(m.status==='recognizing text')$('importStatus').textContent='استخراج النص: '+Math.round((m.progress||0)*100)+'٪';}});
-  parseOcrWords(result.data);if(!importedRows.length)parseTextRows(result.data.text||'');
+  const collected=[];
+  for(let i=0;i<selected.length;i++){
+   $('importStatus').textContent='قراءة الصورة '+(i+1)+' من '+selected.length+'…';
+   const result=await window.Tesseract.recognize(selected[i],'ara+eng',{logger:m=>{if(m.status==='recognizing text')$('importStatus').textContent='الصورة '+(i+1)+'/'+selected.length+' — استخراج النص '+Math.round((m.progress||0)*100)+'٪';}});
+   importedRows=[];parseOcrWords(result.data);if(!importedRows.length)parseTextRows(result.data.text||'');
+   collected.push(...importedRows);
+  }
+  importedRows=[];collected.forEach(r=>addImported(r.name,r.price));
   renderImportRows();
   if(!importedRows.length)$('importStatus').textContent='لم نستطع تحديد أسماء وأسعار كافية. جرّب صورة أوضح أو استورد ملف Excel/CSV.';
  }catch(e){console.error(e);$('importStatus').textContent='تعذر تشغيل التعرف الضوئي. يلزم اتصال بالإنترنت لأول تحميل لمحرك OCR؛ يمكنك استخدام ملف CSV أو Excel بدلاً منه.';}
@@ -407,6 +415,7 @@ function importBackup(f){
  };
  r.readAsText(f);
 }
+function openImageSource(){openDialog('imageSourceDialog');}
 function wire(){
  if(wired)return;wired=true;
  document.querySelectorAll('.main-tab').forEach(t=>t.addEventListener('click',()=>switchView(t.dataset.view)));
@@ -451,9 +460,13 @@ function wire(){
    save();renderCategories();renderTable();renderHome();renderStats();toast('تمت استعادة قائمة الصور الأصلية');
   }
  };
- $('photoBtn').onclick=()=>$('photoInput').click();
- $('homeScanBtn').onclick=()=>$('photoInput').click();
- $('photoInput').onchange=e=>{const file=e.target.files[0];if(file)startImageImport(file);e.target.value='';};
+ $('photoBtn').onclick=openImageSource;
+ $('homeScanBtn').onclick=openImageSource;
+ $('imageSourceClose').onclick=()=>dismissDialog('imageSourceDialog');
+ $('chooseCameraBtn').onclick=()=>{dismissDialog('imageSourceDialog');$('photoInput').click();};
+ $('chooseGalleryBtn').onclick=()=>{dismissDialog('imageSourceDialog');$('photoGalleryInput').click();};
+ $('photoInput').onchange=e=>{const file=e.target.files[0];if(file)startImageImport([file]);e.target.value='';};
+ $('photoGalleryInput').onchange=e=>{const files=Array.from(e.target.files||[]);if(files.length)startImageImport(files);e.target.value='';};
  $('documentImportBtn').onclick=()=>$('documentInput').click();
  $('documentInput').onchange=e=>{const file=e.target.files[0];if(file)startDocumentImport(file);e.target.value='';};
  $('closeImport').onclick=()=>dismissDialog('importDialog');
