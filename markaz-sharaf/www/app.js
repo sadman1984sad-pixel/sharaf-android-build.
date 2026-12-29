@@ -4,7 +4,7 @@ const STORAGE_SETTINGS='markaz_sharaf_settings_v1';
 const ARABIC_LETTERS=['ا','ب','ت','ث','ج','ح','خ','د','ذ','ر','ز','س','ش','ص','ض','ط','ظ','ع','غ','ف','ق','ك','ل','م','ن','ه','و','ي'];
 let originalProducts=[],products=[],categories=['دخان','معسل','فحم','إكسسوارات'];
 let settings={rate:DEFAULT_RATE,rateDate:'27-12-2026',rateLabel:'سعر قابل للتعديل',theme:'dark'};
-let activeLetter='all',wired=false,currentView='home',dialogStack=[],lastHomeBack=0;
+let activeLetter='all',wired=false,currentView='home',dialogStack=[],lastHomeBack=0,suppressNextPop=false;
 const $=id=>document.getElementById(id);
 const fmt=(n,d=2)=>new Intl.NumberFormat('en-US',{minimumFractionDigits:d,maximumFractionDigits:d}).format(Number(n)||0);
 // Product source prices are stored in the new Syrian pound.
@@ -137,7 +137,7 @@ function dismissDialog(id){
  const top=dialogStack[dialogStack.length-1];
  if(top===id){
   dialogStack.pop();
-  if(history.state?.markazDialog===id)history.back();
+  if(history.state?.markazDialog===id){suppressNextPop=true;history.back();}
  }
 }
 function handleBackNavigation(){
@@ -148,6 +148,7 @@ function handleBackNavigation(){
  if(currentView!=='home')paintView('home');
 }
 window.addEventListener('popstate',()=>{
+ if(suppressNextPop){suppressNextPop=false;return;}
  const top=dialogStack[dialogStack.length-1];
  if(top){const d=$(top);if(d?.open)d.close();dialogStack.pop();return;}
  const v=history.state?.markazView||'home';
