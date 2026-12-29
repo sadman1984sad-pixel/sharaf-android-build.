@@ -41,6 +41,7 @@
   <div class="quick-grid">
     <button class="quick-card" id="homePricesBtn"><span class="quick-icon gold"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M8 3v18M13 9v12M18 9v12"/></svg></span><b>دفتر الأسعار</b><small>تصفح وتعديل الأصناف</small></button>
     <button class="quick-card" id="homeScanBtn"><span class="quick-icon teal"><svg viewBox="0 0 24 24"><path d="M4 7V4h4M16 4h4v3M20 17v3h-4M8 20H4v-3M4 12h16M9 9h6v6H9z"/></svg></span><b>تصوير قائمة</b><small>إرفاق قائمة جديدة</small></button>
+    <button class="quick-card" id="homeBarcodeBtn"><span class="quick-icon gold"><svg viewBox="0 0 24 24"><path d="M3 5v14M6 5v14M9 5v14M13 5v14M16 5v14M18 5v14M21 5v14"/></svg></span><b>قارئ الباركود</b><small>تعرف وإضافة منتج</small></button>
     <button class="quick-card" id="homeAddBtn"><span class="quick-icon gold"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></span><b>إضافة صنف</b><small>أضف منتجاً جديداً</small></button>
     <button class="quick-card" id="homeCategoryBtn"><span class="quick-icon teal"><svg viewBox="0 0 24 24"><path d="M4 5h16M4 12h16M4 19h16"/><circle cx="8" cy="5" r="2"/><circle cx="15" cy="12" r="2"/><circle cx="10" cy="19" r="2"/></svg></span><b>الأقسام والأنواع</b><small>إدارة التصنيفات</small></button>
     <button class="quick-card" id="homeStatsBtn"><span class="quick-icon gold"><svg viewBox="0 0 24 24"><path d="M4 20V11M10 20V4M16 20v-7M22 20V8"/></svg></span><b>إحصائيات وأرباح</b><small>نظرة على المنتجات</small></button>
@@ -61,6 +62,7 @@
   <div class="products-layout"><aside class="alphabet-panel"><div class="alphabet-title">اختر الحرف</div><div class="alphabet-filter" id="alphabetFilter" aria-label="تصفية حسب الحرف الأبجدي"></div></aside><div class="table-card"><div class="table-caption"><span>جدول الأسعار — العملات الثلاث</span><span class="scroll-hint">اسحب أفقياً لرؤية كل الأعمدة</span></div><div class="table-scroll"><table><thead><tr><th>#</th><th>اسم الصنف / تعديل</th><th>قديم (ل.س)</th><th>جديد (ل.ج)</th><th>USD ($)</th></tr></thead><tbody id="productsBody"></tbody></table></div><div class="empty-state hidden" id="emptyState">لا توجد أصناف مطابقة للبحث.</div></div></div>
   <div class="action-row import-action-row"><button class="camera-btn" id="photoBtn">📷 جلب من صورة</button><button class="add-btn" id="documentImportBtn">📄 جلب من مستند</button></div>
   <div class="action-row export-action-row"><button class="outline-btn" id="exportExcelBtn">⬇ Excel</button><button class="outline-btn" id="exportPdfBtn">⬇ PDF</button><button class="outline-btn" id="exportJsonQuickBtn">نسخ احتياطي</button><button class="outline-btn" id="sharePricesBtn">مشاركة / إرسال</button></div>
+  <div class="action-row"><button class="outline-btn" id="barcodePricesBtn">▥ قراءة باركود</button><button class="outline-btn" id="savePricesBtn">حفظ نسخة على الجهاز</button></div>
   <div class="action-row"><button class="outline-btn" id="savePricesBtn">حفظ نسخة على الجهاز</button><button class="add-btn" id="addBtn"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg> إضافة صنف</button></div>
   <p class="footnote">السعر المدخل بالليرة الجديدة. السعر القديم = السعر الجديد × 100. الدولار محسوب وفق سعر الصرف المسجل في الأعلى.</p>
 </section>
@@ -78,9 +80,40 @@
 <input id="photoGalleryInput" type="file" accept="image/*" multiple hidden>
 <input id="documentInput" type="file" accept=".csv,.tsv,.txt,.json,.xlsx,.xls,.pdf,application/pdf,text/csv,text/plain" hidden>
 <input id="backupInput" type="file" accept="application/json,.json" hidden>
+<input id="barcodeImageInput" type="file" accept="image/*" hidden>
 
 <dialog id="productDialog" class="app-dialog"><form method="dialog" id="productForm"><div class="dialog-head"><h2 id="productDialogTitle">إضافة صنف</h2><button type="button" class="close-btn" id="productCloseBtn" aria-label="إغلاق">×</button></div><input type="hidden" id="productId"><label>اسم الصنف<input id="productName" required maxlength="90" placeholder="اسم الصنف"></label><label>السعر بالليرة الجديدة<input id="productPrice" required type="number" min="0" step="1" inputmode="decimal" placeholder="السعر الجديد"></label><label>القسم<select id="productCategory"></select></label><div class="preview-prices" id="pricePreview">السعر الجديد: — · الدولار: —</div><div class="dialog-actions"><button type="button" class="outline-btn" id="productCancelBtn">إلغاء</button><button type="submit" class="add-btn" id="saveProductBtn">حفظ الصنف</button></div></form></dialog>
 <dialog id="rateDialog" class="app-dialog"><form method="dialog"><div class="dialog-head"><h2>أسعار الدولار اليوم</h2><button type="button" class="close-btn" id="rateCloseBtn" aria-label="إغلاق">×</button></div><div class="rate-source-grid"><div class="rate-source-card"><small>سعر السوق</small><strong id="marketRateValue">—</strong><span>ليرة جديدة / دولار</span></div><div class="rate-source-card official"><small>مصرف سورية المركزي</small><strong id="officialRateValue">—</strong><span>السعر الرسمي · ليرة جديدة</span></div></div><p id="rateUpdatedAt" class="muted rate-updated">آخر تحديث: —</p><button type="button" class="add-btn rate-refresh-action" id="refreshRatesBtn">تحديث أسعار السوق والمركزي</button><div class="rate-manual"><b>الإدخال اليدوي</b><label>1 دولار = ليرة جديدة<input id="quickRate" type="number" min="0.01" step="0.01" inputmode="decimal"></label><div class="muted tiny">يمكنك تعديل سعر السوق يدوياً إذا رغبت. السعر الرسمي يبقى للعرض والمقارنة.</div></div><div class="dialog-actions"><button type="button" class="outline-btn" id="rateCancelBtn">إلغاء</button><button class="add-btn" type="button" id="quickSaveRate">حفظ السعر اليدوي</button></div><p class="rate-attribution">المصدر: <a href="https://jihat.org/prices/usd" target="_blank" rel="noopener">جهات سورية</a> · يُعرض السعر الرسمي منفصلاً عن سعر السوق.</p></form></dialog>
+<dialog id="barcodeDialog" class="app-dialog barcode-dialog">
+ <div class="dialog-head"><h2>قارئ الباركود وإضافة صنف</h2><button type="button" class="close-btn" id="barcodeCloseBtn">×</button></div>
+ <p class="muted" id="barcodeStatus">وجّه كاميرا الهاتف إلى الباركود، أو اختر صورة واضحة له. يدعم القارئ الرموز الخطية وثنائية الأبعاد.</p>
+ <div class="barcode-video-wrap"><video id="barcodeVideo" autoplay muted playsinline></video><div class="barcode-scan-guide"></div></div>
+ <div class="barcode-controls">
+  <button type="button" class="camera-btn" id="barcodeStartBtn">تشغيل الكاميرا</button>
+  <button type="button" class="outline-btn" id="barcodeStopBtn">إيقاف الكاميرا</button>
+  <button type="button" class="outline-btn" id="barcodeGalleryBtn">اختيار صورة باركود</button>
+ </div>
+ <div class="barcode-manual">
+  <label>إدخال رقم الباركود يدوياً<input id="barcodeManualInput" inputmode="numeric" placeholder="أدخل رقم أو نص الباركود"></label>
+  <button type="button" class="outline-btn" id="barcodeManualLookupBtn">البحث عن المنتج</button>
+ </div>
+ <div class="barcode-result-fields">
+  <label>اسم المنتج<input id="barcodeProductName" maxlength="100" placeholder="سيُملأ عند العثور على المنتج"></label>
+  <label>العلامة التجارية / الشركة<input id="barcodeBrand" maxlength="100" placeholder="الشركة المصنعة أو العلامة التجارية"></label>
+  <label>النوع / الوصف<input id="barcodeDescription" maxlength="140" placeholder="نوع المنتج أو وصفه"></label>
+  <label>بلد المنشأ<input id="barcodeOrigin" maxlength="100" placeholder="إن توفر في قاعدة البيانات"></label>
+  <div class="barcode-meta-grid">
+   <label>رقم الباركود<input id="barcodeCode" readonly></label>
+   <label>رقم التشغيلة<input id="barcodeLot" placeholder="إن وجد"></label>
+   <label>تاريخ الإنتاج<input id="barcodeProductionDate" type="date"></label>
+   <label>تاريخ الانتهاء<input id="barcodeExpiryDate" type="date"></label>
+  </div>
+  <label>سعر البيع بالليرة الجديدة<input id="barcodePrice" type="number" min="0.01" step="1" inputmode="decimal" placeholder="أدخل سعر البيع"></label>
+  <label>القسم<select id="barcodeCategory"></select></label>
+  <p class="muted tiny" id="barcodeLookupNote">الاسم والمنشأ يعتمدان على قواعد بيانات المنتجات المتاحة. السعر يُدخل يدوياً. التواريخ تُقرأ من رموز GS1 عند تضمينها.</p>
+  <button type="button" class="add-btn" id="barcodeSaveBtn">حفظ وإضافة إلى الأصناف</button>
+ </div>
+</dialog>
 <dialog id="imageSourceDialog" class="app-dialog"><div class="dialog-head"><h2>إضافة صورة للقائمة</h2><button type="button" class="close-btn" id="imageSourceClose">×</button></div><p class="muted">اختر مصدر الصورة التي تريد استخراج الأصناف والأسعار منها.</p><div class="image-source-actions"><button type="button" class="camera-btn" id="chooseCameraBtn">📷 التقاط صورة بالكاميرا</button><button type="button" class="add-btn" id="chooseGalleryBtn">🖼️ اختيار صورة من الاستوديو</button></div><p class="muted tiny">يمكن اختيار عدة صور من الاستوديو دفعة واحدة.</p></dialog>
 <dialog id="importDialog" class="app-dialog import-dialog"><div class="dialog-head"><h2>استيراد قائمة أسعار</h2><button type="button" class="close-btn" id="closeImport">×</button></div><p class="muted" id="importStatus">اختر صورة أو مستنداً. راجع الأسماء والأسعار قبل تطبيق أي تغيير.</p><div class="import-toolbar"><button type="button" class="outline-btn" id="importAllNew">إضافة الأصناف الجديدة فقط</button><button type="button" class="add-btn" id="applyImported">تحديث الأسعار وإضافة الجديد</button></div><div class="import-preview-wrap"><table class="import-preview"><thead><tr><th>تطبيق</th><th>الاسم المستخرج والنص المقروء</th><th>السعر</th><th>مطابقة القائمة والثقة</th><th>حذف</th></tr></thead><tbody id="importRows"></tbody></table></div><div class="dialog-actions"><button type="button" class="outline-btn" id="cancelImport">إلغاء</button></div></dialog>
 <div id="toast" class="toast" role="status"></div>
