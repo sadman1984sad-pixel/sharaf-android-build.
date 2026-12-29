@@ -114,6 +114,7 @@ test('OCR worker supports both online and fully bundled local initialization', (
   assert.ok(appSource.includes("options.workerPath='./assets/tesseract/worker.min.js'"));
   assert.ok(appSource.includes("options.corePath='./assets/tesseract/core'"));
   assert.ok(appSource.includes("options.langPath='./assets/tesseract/lang'"));
+  assert.ok(appSource.includes('options.gzip=false'));
   assert.ok(appSource.includes('options.workerBlobURL=false'));
   const html = fs.readFileSync(path.join(__dirname, '../www/index.html'), 'utf8');
   assert.ok(html.includes('ocr-config.js'));
