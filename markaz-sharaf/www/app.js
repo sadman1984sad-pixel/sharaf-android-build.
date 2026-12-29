@@ -367,10 +367,10 @@ function renderImportRows(){
    '<td><input class="import-name" data-import-name="'+i+'" value="'+esc(r.name)+'"><small class="import-comparison">النص المقروء: '+esc(r.rawName||r.name)+' · '+esc(r.sourceImage||'')+'</small></td>'+
    '<td><input class="import-price" data-import-price="'+i+'" type="number" min="0.01" step="0.01" value="'+esc(r.price)+'"></td>'+
    '<td><select class="import-match" data-import-match="'+i+'">'+options+'</select><small class="import-comparison '+confidenceClass+'">'+confidenceText+' · '+Math.round(r.confidence)+'٪<br>'+status+'</small></td>'+
-   '<td class="import-row-actions"><button type="button" class="import-edit-add" data-import-apply-row="'+i+'">تعديل وإضافة</button><button type="button" class="import-remove" data-import-remove="'+i+'" aria-label="حذف النتيجة">×</button></td></tr>';
+   '<td class="import-row-actions"><button type="button" class="import-edit-add" data-import-apply-row="'+i+'">حفظ تعديل الصنف</button><button type="button" class="import-remove" data-import-remove="'+i+'" aria-label="حذف النتيجة">×</button></td></tr>';
  }).join('');
  $('importExactBtn').disabled=!exactCount;
- $('importExactBtn').textContent='إضافة الأصناف المتطابقة تماماً ('+exactCount+')';
+ $('importExactBtn').textContent='إضافة المطابقة تماماً وتحديث الأسعار ('+exactCount+')';
  $('importStatus').textContent='المتبقي للمراجعة '+importedRows.length+' نتيجة: '+exactCount+' مطابقة تماماً، '+similarCount+' متشابهة تحتاج اختياراً، و'+lowCount+' قراءة منخفضة الثقة. إضافة المطابقات لا تحذف بقية النتائج.';
 }
 function applyImported(mode='all',rowIndex=null){
@@ -381,7 +381,7 @@ function applyImported(mode='all',rowIndex=null){
   const exactOnly=mode==='exact',single=mode==='single'&&i===rowIndex,bulk=mode==='all'||mode==='new'||mode==='selected';
   if(mode==='single'&&!single){remaining.push(r);return;}
   if(!bulk&&!exactOnly&&!single){remaining.push(r);return;}
-  if((mode!=='all'&&!r.checked)||!r.name||!Number.isFinite(r.price)||r.price<=0){skipped++;remaining.push(r);return;}
+  if((mode!=='all'&&mode!=='exact'&&!r.checked)||!r.name||!Number.isFinite(r.price)||r.price<=0){skipped++;remaining.push(r);return;}
   const found=findProductMatches(r.name),selected=String(r.selectedMatchId||'');
   if(exactOnly&&!found.exact){remaining.push(r);return;}
   const selectedProduct=selected&&selected!=='new_confirmed'?products.find(p=>String(p.id)===selected):null;
