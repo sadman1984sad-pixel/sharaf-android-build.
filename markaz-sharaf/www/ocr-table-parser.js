@@ -1,0 +1,170 @@
+(function(root,factory){
+  const api=factory();
+  if(typeof module!=="undefined"&&module.exports)module.exports=api;
+  if(root)root.MarkazOcrParser=api;
+})(typeof window!=="undefined"?window:((typeof global!=="undefined")?global:null),function(){
+  "use strict";
+  function median(values){
+    if(!values.length)return 0;
+    const a=values.slice().sort((x,y)=>x-y),m=Math.floor(a.length/2);
+    return a.length%2?a[m]:(a[m-1]+a[m])/2;
+  }
+  function numberText(value){
+    const s=String(value||"").replace(/[٠-٩]/g,d=>"٠١٢٣٤٥٦٧٨٩".indexOf(d)).replace(/[۰-۹]/g,d=>"۰۱۲۳۴۵۶۷۸۹".indexOf(d));
+    return s.replace(/[٬،]/g,",").replace(/[٫]/g,".").replace(/\s/g,"").replace(/^[^0-9]+|[^0-9.,]+$/g,"");
+  }
+  function isNumberWord(value){
+    const s=numberText(value);
+    return /^\d+(?:[,.]\d+)*$/.test(s)&&/\d/.test(s);
+  }
+  function parsePrice(value){
+    let s=numberText(value);
+    if(!s)return null;
+    if(/^\d{1,3}(?:,\d{3})+$/.test(s)||/^\d{1,3}(?:\.\d{3})+$/.test(s))s=s.replace(/[,.]/g,"");
+    else if(s.includes(",")&&!s.includes("."))s=s.replace(/,/g,"");
+    else if(s.includes(",")&&s.includes(".")){
+      const lastComma=s.lastIndexOf(","),lastDot=s.lastIndexOf(".");
+      const decimal=lastComma>lastDot?",":".";
+      const thousands=decimal===","?".":",";
+      s=s.split(thousands).join("").replace(decimal,".");
+    }
+    const n=Number(s);
+    return Number.isFinite(n)&&n>0?n:null;
+  }
+  function normalizeWord(value){
+    return String(value||"").normalize("NFD").replace(/[\u064B-\u065F\u0670\u0640]/g,"")
+      .replace(/[أإآٱ]/g,"ا").replace(/ى/g,"ي")
+      .replace(/[^0-9A-Za-z\u0600-\u06FF]/g,"").toLowerCase();
+  }
+  function boxOf(w){
+    const b=w&&w.bbox||{};
+    const x0=Number(b.x0),x1=Number(b.x1),y0=Number(b.y0),y1=Number(b.y1);
+    if(![x0,x1,y0,y1].every(Number.isFinite)||x1<=x0||y1<=y0)return null;
+    return {x0,x1,y0,y1,cx:(x0+x1)/2,cy:(y0+y1)/2,width:x1-x0,height:y1-y0};
+  }
+  function groupRows(words,medianHeight){
+    const tolerance=Math.max(6,medianHeight*0.62);
+    const sorted=words.slice().sort((a,b)=>a.box.cy-b.box.cy);
+    const rows=[];
+    for(const item of sorted){
+      let best=null,bestDelta=Infinity;
+      for(const row of rows){
+        const delta=Math.abs(item.box.cy-row.cy);
+        const overlap=Math.max(0,Math.min(item.box.y1,row.y1)-Math.max(item.box.y0,row.boxY0));
+        const overlapRatio=overlap/Math.min(item.box.height,row.height);
+        if((delta<=tolerance||overlapRatio>=0.35)&&delta<bestDelta){best=row;bestDelta=delta;}
+      }
+      if(!best){rows.push({words:[item],cy:item.box.cy,y0:item.box.y0,y1:item.box.y1,boxY0:item.box.y0,height:item.box.height});continue;}
+      best.words.push(item);
+      best.y0=Math.min(best.y0,item.box.y0);best.y1=Math.max(best.y1,item.box.y1);
+      best.boxY0=best.y0;
+      best.cy=best.words.reduce((n,x)=>n+x.box.cy,0)/best.words.length;
+      best.height=best.y1-best.y0;
+    }
+    return rows.sort((a,b)=>a.cy-b.cy);
+  }
+  function findNumericColumns(rows,medianHeight,imageWidth){
+    const entries=[];
+    rows.forEach((row,rowIndex)=>row.words.forEach(item=>{
+      if(isNumberWord(item.text))entries.push({cx:item.box.cx,rowIndex,item});
+    }));
+    if(!entries.length)return [];
+    const tolerance=Math.max(16,medianHeight*0.9,imageWidth*0.018);
+    entries.sort((a,b)=>a.cx-b.cx);
+    const clusters=[];
+    for(const entry of entries){
+      let cluster=clusters.find(c=>Math.abs(c.cx-entry.cx)<=tolerance);
+      if(!cluster){cluster={cx:entry.cx,entries:[],rows:new Set()};clusters.push(cluster);}
+      cluster.entries.push(entry);cluster.rows.add(entry.rowIndex);
+      cluster.cx=cluster.entries.reduce((n,x)=>n+x.cx,0)/cluster.entries.length;
+    }
+    const maxRows=Math.max(...clusters.map(c=>c.rows.size));
+    const minRows=Math.max(2,Math.ceil(maxRows*0.32));
+    let candidates=clusters.filter(c=>c.rows.size>=minRows);
+    if(!candidates.length)candidates=clusters.slice().sort((a,b)=>b.rows.size-a.rows.size).slice(0,Math.min(2,clusters.length));
+    candidates.sort((a,b)=>b.rows.size-a.rows.size||a.cx-b.cx);
+    return candidates.slice(0,4).map(c=>({cx:c.cx,rows:c.rows.size,tolerance}));
+  }
+  function groupTextSegments(items,medianHeight){
+    if(!items.length)return [];
+    const sorted=items.slice().sort((a,b)=>a.box.x0-b.box.x0);
+    const gapLimit=Math.max(13,medianHeight*0.82);
+    const groups=[];
+    for(const item of sorted){
+      const last=groups[groups.length-1];
+      if(!last||item.box.x0-last.right>gapLimit){
+        groups.push({items:[item],left:item.box.x0,right:item.box.x1,center:item.box.cx});
+      }else{
+        last.items.push(item);last.right=Math.max(last.right,item.box.x1);
+        last.left=Math.min(last.left,item.box.x0);last.center=(last.left+last.right)/2;
+      }
+    }
+    return groups.map(group=>{
+      const ordered=group.items.slice().sort((a,b)=>{
+        const la=Number(a.lineNum),lb=Number(b.lineNum),wa=Number(a.wordNum),wb=Number(b.wordNum);
+        if(Number.isFinite(la)&&Number.isFinite(lb)&&la===lb&&Number.isFinite(wa)&&Number.isFinite(wb))return wa-wb;
+        return b.box.cx-a.box.cx;
+      });
+      const text=ordered.map(x=>x.text).join(" ").replace(/\s+/g," ").trim();
+      const confidence=ordered.reduce((n,x)=>n+x.confidence,0)/ordered.length;
+      return {...group,text,confidence,wordCount:ordered.length};
+    });
+  }
+  function assignPairs(numbers,segments,maxDistance){
+    const options=[];
+    numbers.forEach((n,ni)=>segments.forEach((s,si)=>{
+      const distance=Math.abs(n.box.cx-s.center);
+      if(distance<=maxDistance)options.push({ni,si,distance});
+    }));
+    options.sort((a,b)=>a.distance-b.distance);
+    const usedN=new Set(),usedS=new Set(),pairs=[];
+    for(const option of options){
+      if(usedN.has(option.ni)||usedS.has(option.si))continue;
+      usedN.add(option.ni);usedS.add(option.si);
+      pairs.push({number:numbers[option.ni],segment:segments[option.si],distance:option.distance});
+    }
+    return pairs;
+  }
+  function extract(data,imageWidth){
+    const source=(data&&Array.isArray(data.words)&&data.words.length?data.words:
+      (data&&Array.isArray(data.lines)?data.lines.flatMap(line=>line.words||[]):[]));
+    const words=source.map((w,index)=>{
+      const box=boxOf(w);if(!box||!String(w.text||"").trim())return null;
+      return {text:String(w.text).trim(),confidence:Number.isFinite(Number(w.confidence))?Number(w.confidence):0,
+        box,index,lineNum:w.line_num??w.lineNum,wordNum:w.word_num??w.wordNum};
+    }).filter(Boolean);
+    if(!words.length)return {rows:[],stats:{wordCount:0,rowCount:0,priceColumns:0,averageConfidence:0}};
+    const medianHeight=median(words.map(w=>w.box.height));
+    const width=Number(imageWidth)||Math.max(...words.map(w=>w.box.x1));
+    const rows=groupRows(words,medianHeight);
+    const columns=findNumericColumns(rows,medianHeight,width);
+    const extracted=[];
+    rows.forEach((row,rowIndex)=>{
+      const numbers=[],textItems=[];
+      for(const item of row.words){
+        if(!isNumberWord(item.text)){textItems.push(item);continue;}
+        const column=columns.map((c,i)=>({i,d:Math.abs(c.cx-item.box.cx),c})).sort((a,b)=>a.d-b.d)[0];
+        if(column&&column.d<=column.c.tolerance*1.45){
+          const price=parsePrice(item.text);
+          if(price)numbers.push({...item,price,column:column.i});
+          else textItems.push(item);
+        }else textItems.push(item);
+      }
+      if(!numbers.length||!textItems.length)return;
+      const segments=groupTextSegments(textItems,medianHeight);
+      const pairs=assignPairs(numbers,segments,Math.max(width*0.34,medianHeight*7));
+      for(const pair of pairs){
+        const name=pair.segment.text.replace(/^[#№\-–—]+\s*/,"").trim();
+        const letterCount=(name.match(/[A-Za-z\u0600-\u06FF]/g)||[]).length;
+        if(name.length<2||letterCount<2)continue;
+        const confidence=Math.round((pair.segment.confidence*0.72+pair.number.confidence*0.28)*10)/10;
+        extracted.push({name,rawName:name,price:pair.number.price,confidence,rowIndex:rowIndex+1,
+          priceColumn:pair.number.column,sourceWordIndexes:pair.segment.items.map(x=>x.index)});
+      }
+    });
+    extracted.sort((a,b)=>a.rowIndex-b.rowIndex||a.priceColumn-b.priceColumn);
+    const averageConfidence=extracted.length?extracted.reduce((n,x)=>n+x.confidence,0)/extracted.length:0;
+    return {rows:extracted,stats:{wordCount:words.length,rowCount:rows.length,priceColumns:columns.length,averageConfidence:Math.round(averageConfidence*10)/10}};
+  }
+  return {extract,parsePrice,normalizeWord};
+});
