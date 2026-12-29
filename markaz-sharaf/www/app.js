@@ -145,7 +145,7 @@ function dismissDialog(id){
 }
 function handleBackNavigation(){
  const top=dialogStack[dialogStack.length-1];
- if(top){const d=$(top);if(d?.open)d.close();dialogStack.pop();return;}
+ if(top){if(top==='barcodeDialog')stopBarcodeCamera();const d=$(top);if(d?.open)d.close();dialogStack.pop();return;}
  const target=history.state?.markazView;
  if(target){paintView(target);return;}
  if(currentView!=='home')paintView('home');
@@ -153,7 +153,7 @@ function handleBackNavigation(){
 window.addEventListener('popstate',()=>{
  if(suppressNextPop){suppressNextPop=false;return;}
  const top=dialogStack[dialogStack.length-1];
- if(top){const d=$(top);if(d?.open)d.close();dialogStack.pop();return;}
+ if(top){if(top==='barcodeDialog')stopBarcodeCamera();const d=$(top);if(d?.open)d.close();dialogStack.pop();return;}
  const v=history.state?.markazView||'home';
  if(v!==currentView){paintView(v);return;}
  if(v==='home'){
@@ -255,12 +255,6 @@ function parsePriceToken(s){
  const n=Number(v);return Number.isFinite(n)&&n>0?n:null;
 }
 function cleanImportedName(s){return String(s||'').replace(/[|؛،,:؛]/g,' ').replace(/\s+/g,' ').trim().replace(/^[#\-–—]+|[#\-–—]+$/g,'');}
-function editDistance(a,b){
- const x=normalizeArabic(a).toLowerCase().replace(/\s+/g,''),y=normalizeArabic(b).toLowerCase().replace(/\s+/g,'');
- const prev=Array.from({length:y.length+1},(_,i)=>i);
- for(let i=1;i<=x.length;i++){let diagonal=prev[0];prev[0]=i;for(let j=1;j<=y.length;j++){const old=prev[j];prev[j]=Math.min(prev[j]+1,prev[j-1]+1,diagonal+(x[i-1]===y[j-1]?0:1));diagonal=old;}}
- return prev[y.length];
-}
 function canonicalProductName(s){
  return normalizeArabic(String(s||'')).toLocaleLowerCase('ar')
   .replace(/[^0-9a-z\u0600-\u06FF]+/g,' ').replace(/\s+/g,' ').trim();
@@ -560,53 +554,6 @@ function importBackup(f){
  };
  r.readAsText(f);
 }
-function gs1Date(value){
- const s=String(value||'');
- if(!/^\d{6}$/.test(s))return '';
- const yy=Number(s.slice(0,2)),year=yy<=49?2000+yy:1900+yy,month=Number(s.slice(2,4)),day=Number(s.slice(4,6));
- const date=new Date(Date.UTC(year,month-1,day));
- if(date.getUTCFullYear()!==year||date.getUTCMonth()!==month-1||date.getUTCDate()!==day)return '';
- return year+'-'+String(month).padStart(2,'0')+'-'+String(day).padStart(2,'0');
-}
-function parseGs1Barcode(raw){
- const text=String(raw||'').replace(/^\]C[0-9]/,'').replace(/\u001d/g,'|').trim();
- const result={gtin:'',lot:'',productionDate:'',bestBeforeDate:'',expiryDate:'',serial:''};
- const store=(ai,value)=>{
-  if(ai==='01'||ai==='02')result.gtin=value;
-  if(ai==='10')result.lot=value;
-  if(ai==='11')result.productionDate=gs1Date(value);
-  if(ai==='13')result.packagingDate=gs1Date(value);
-  if(ai==='15')result.bestBeforeDate=gs1Date(value);
-  if(ai==='17')result.expiryDate=gs1Date(value);
-  if(ai==='21')result.serial=value;
- };
- const parenthesized=[...text.matchAll(/\((\d{2,4})\)([^()]*)/g)];
- if(parenthesized.length){
-  parenthesized.forEach((m,i)=>store(m[1],m[2].split('|')[0].trim()));
-  return result;
- }
- let s=text.replace(/\s+/g,'');
- if(s.startsWith('01')&&s.length>=16){
-  store('01',s.slice(2,16));s=s.slice(16);
- }
- const fixed=['11','13','15','17'];
- let guard=0;
- while(s&&guard++<20){
-  s=s.replace(/^\|/,'');
-  if(s.startsWith('10')||s.startsWith('21')){
-   const ai=s.slice(0,2);let tail=s.slice(2),next=-1;
-   const markers=['|01','|02','|11','|13','|15','|17','|21'];
-   for(const marker of markers){const pos=tail.indexOf(marker);if(pos>=0&&(next<0||pos<next))next=pos;}
-   const value=(next<0?tail:tail.slice(0,next)).slice(0,20);
-   store(ai,value);s=next<0?'':tail.slice(next+1);continue;
-  }
-  const ai=s.slice(0,2);
-  if(fixed.includes(ai)&&s.length>=8){store(ai,s.slice(2,8));s=s.slice(8);continue;}
-  if(ai==='01'&&s.length>=16){store(ai,s.slice(2,16));s=s.slice(16);continue;}
-  break;
- }
- return result;
-}
 function openBarcodeDialog(){
  resetBarcodeForm();
  $('barcodeCategory').innerHTML=categories.map(c=>'<option value="'+esc(c)+'">'+esc(c)+'</option>').join('');
@@ -685,7 +632,7 @@ async function lookupBarcodeProduct(code){
  return null;
 }
 async function handleBarcodeRead(raw,format=''){
- const gs1=parseGs1Barcode(raw),code=gs1.gtin||String(raw||'').trim();
+ const gs1=window.MarkazBarcodeUtils.parseGs1Barcode(raw),code=gs1.gtin||String(raw||'').trim();
  $('barcodeCode').value=code;
  $('barcodeManualInput').value=raw;
  if(gs1.lot)$('barcodeLot').value=gs1.lot;
