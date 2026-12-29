@@ -345,3 +345,29 @@ body.light .edit-row{background:#fff5d8;color:#78520b;border-color:#d5b76e}
 .import-remove{width:30px;height:30px;border:1px solid #8b4242;border-radius:8px;background:#361d20;color:#ffaaaa;font-size:21px;line-height:1;cursor:pointer}
 .import-preview td{vertical-align:middle}
 .import-preview tr.similar-import{background:rgba(225,174,55,.08)}
+
+/* Multi-format barcode scanner and product registration */
+.barcode-dialog{width:min(94vw,520px);max-height:91vh}
+.barcode-video-wrap{position:relative;width:100%;height:190px;overflow:hidden;border:1px solid #4b5963;border-radius:14px;background:#050709}
+.barcode-video-wrap video{display:block;width:100%;height:100%;object-fit:cover}
+.barcode-scan-guide{position:absolute;left:10%;right:10%;top:28%;height:44%;border:2px solid #e3bd57;border-radius:12px;box-shadow:0 0 0 1000px #0002;pointer-events:none}
+.barcode-scan-guide:after{content:"";position:absolute;left:0;right:0;top:50%;height:2px;background:#13c9c3;box-shadow:0 0 10px #13c9c3}
+.barcode-controls{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.barcode-controls button{min-height:43px;font-size:10px}
+.barcode-controls button:last-child{grid-column:1/-1}
+.barcode-manual{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:end}
+.barcode-manual label,.barcode-result-fields label{display:flex;flex-direction:column;gap:5px;color:#bdc3c8;font-size:10px;min-width:0}
+.barcode-manual input,.barcode-result-fields input,.barcode-result-fields select{width:100%;min-width:0;border:1px solid #47505a;border-radius:10px;background:#20262d;color:#fff;padding:10px;font-size:11px}
+.barcode-manual button{min-height:39px;font-size:9px;padding:8px}
+.barcode-result-fields{display:grid;gap:9px;border-top:1px solid #3f464f;padding-top:12px}
+.barcode-meta-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.barcode-result-fields .add-btn{width:100%;min-height:50px}
+.barcode-dialog .muted{font-size:10px}
+@media(max-width:390px){
+ .barcode-dialog{padding:12px}
+ .barcode-video-wrap{height:160px}
+ .barcode-manual{grid-template-columns:1fr}
+ .barcode-meta-grid{gap:6px}
+}
+body.light .barcode-manual label,body.light .barcode-result-fields label{color:#615b50}
+body.light .barcode-manual input,body.light .barcode-result-fields input,body.light .barcode-result-fields select{background:#fff;color:#222;border-color:#d6d0c4}
