@@ -95,7 +95,7 @@ function renderTable(){
  $('emptyState').classList.toggle('hidden',list.length!==0);
 }
 function renderHome(){
- const latest=[...products].sort((a,b)=>a.id-b.id).slice(0,5);
+ const latest=[...products].sort((a,b)=>a.id-b.id);
  $('homePreviewBody').innerHTML=latest.map((p,i)=>rowHtml(p,i,false)).join('');
 }
 function renderStats(){
