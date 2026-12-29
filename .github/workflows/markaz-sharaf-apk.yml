@@ -1,4 +1,4 @@
-name: Build Markaz Sharaf APK
+name: Build Markaz Sharaf APKs
 on:
   push:
     branches:
@@ -9,6 +9,7 @@ on:
       - feature/smart-photo-import-vertical-filter-back-20261229
       - feature/gallery-image-import-20261229
       - feature/professional-arabic-table-reader-20261229
+      - feature/dual-ocr-online-bundled-20261229
     paths:
       - 'markaz-sharaf/**'
       - '.github/workflows/markaz-sharaf-apk.yml'
@@ -16,7 +17,12 @@ permissions:
   contents: read
 jobs:
   build:
+    name: Build \${{ matrix.ocr_mode }} OCR APK
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        ocr_mode: [online, bundled]
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -38,12 +44,44 @@ jobs:
       - name: Install Capacitor dependencies
         working-directory: markaz-sharaf
         run: npm install --no-audit --no-fund
-      - name: Validate web app JavaScript syntax
+      - name: Configure selected OCR edition
+        working-directory: markaz-sharaf
+        env:
+          OCR_MODE: \${{ matrix.ocr_mode }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ "$OCR_MODE" = "bundled" ]; then
+            printf '%s\n' '// Built-in OCR edition: no OCR engine or language download at runtime.' 'window.MARKAZ_OCR_BUNDLED = true;' > www/ocr-config.js
+            npm install --no-save --no-package-lock --no-audit --no-fund \
+              tesseract.js@5.1.1 tesseract.js-core@5.0.0 \
+              @tesseract.js-data/ara@1.0.0 @tesseract.js-data/eng@1.0.0
+            mkdir -p www/assets/tesseract/core www/assets/tesseract/lang
+            cp node_modules/tesseract.js/dist/tesseract.min.js www/assets/tesseract/
+            cp node_modules/tesseract.js/dist/worker.min.js www/assets/tesseract/
+            cp node_modules/tesseract.js-core/tesseract-core.wasm.js www/assets/tesseract/core/
+            cp node_modules/tesseract.js-core/tesseract-core-simd.wasm.js www/assets/tesseract/core/
+            cp node_modules/tesseract.js-core/tesseract-core-lstm.wasm.js www/assets/tesseract/core/
+            cp node_modules/tesseract.js-core/tesseract-core-simd-lstm.wasm.js www/assets/tesseract/core/
+            cp node_modules/@tesseract.js-data/ara/4.0.0_best_int/ara.traineddata.gz www/assets/tesseract/lang/
+            cp node_modules/@tesseract.js-data/eng/4.0.0_best_int/eng.traineddata.gz www/assets/tesseract/lang/
+            gzip -t www/assets/tesseract/lang/ara.traineddata.gz
+            gzip -t www/assets/tesseract/lang/eng.traineddata.gz
+            test -s www/assets/tesseract/tesseract.min.js
+            test -s www/assets/tesseract/worker.min.js
+            test -s www/assets/tesseract/core/tesseract-core-lstm.wasm.js
+            du -ah www/assets/tesseract | sort -h
+          else
+            printf '%s\n' '// Online OCR edition: Tesseract.js and language data load on first use.' 'window.MARKAZ_OCR_BUNDLED = false;' > www/ocr-config.js
+            rm -rf www/assets/tesseract
+          fi
+      - name: Validate app scripts and import regression tests
         working-directory: markaz-sharaf
         run: |
           node --check www/app.js
           node --check www/ocr-table-parser.js
           node --check www/barcode-utils.js
+          node --check www/ocr-config.js
           npm run test:ocr
           npm run test:import
       - name: Generate Android project
@@ -59,11 +97,11 @@ jobs:
           set -e
           test -s www/assets/brand-emblem.webp
           for spec in mdpi:48 hdpi:72 xhdpi:96 xxhdpi:144 xxxhdpi:192; do
-            density="${spec%%:*}"
-            size="${spec##*:}"
-            mkdir -p "android/app/src/main/res/mipmap-${density}"
-            convert "www/assets/brand-emblem.webp" -resize "${size}x${size}" "android/app/src/main/res/mipmap-${density}/ic_launcher.png"
-            cp "android/app/src/main/res/mipmap-${density}/ic_launcher.png" "android/app/src/main/res/mipmap-${density}/ic_launcher_round.png"
+            density="$\{spec%%:*}"
+            size="$\{spec##*:}"
+            mkdir -p "android/app/src/main/res/mipmap-$\{density}"
+            convert "www/assets/brand-emblem.webp" -resize "$\{size}x$\{size}" "android/app/src/main/res/mipmap-$\{density}/ic_launcher.png"
+            cp "android/app/src/main/res/mipmap-$\{density}/ic_launcher.png" "android/app/src/main/res/mipmap-$\{density}/ic_launcher_round.png"
           done
           rm -f android/app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml android/app/src/main/res/mipmap-anydpi-v26/ic_launcher_round.xml
       - name: Build debug APK
@@ -71,15 +109,26 @@ jobs:
         run: |
           chmod +x gradlew
           ./gradlew assembleDebug --no-daemon
-      - name: Verify APK output
+      - name: Verify and name APK
         working-directory: markaz-sharaf
+        env:
+          OCR_MODE: \${{ matrix.ocr_mode }}
         run: |
-          test -s android/app/build/outputs/apk/debug/app-debug.apk
-          file android/app/build/outputs/apk/debug/app-debug.apk
-      - name: Upload APK
+          set -euo pipefail
+          APK="android/app/build/outputs/apk/debug/app-debug.apk"
+          test -s "$APK"
+          mkdir -p dist
+          if [ "$OCR_MODE" = "bundled" ]; then
+            cp "$APK" dist/Markaz-Sharaf-0.2.9-OCR-Bundled.apk
+          else
+            cp "$APK" dist/Markaz-Sharaf-0.2.9-OCR-Online.apk
+          fi
+          ls -lh dist/
+          file dist/*.apk
+      - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: markaz-sharaf-v0.2.8-import-fix-debug-apk
-          path: markaz-sharaf/android/app/build/outputs/apk/debug/app-debug.apk
+          name: markaz-sharaf-v0.2.9-ocr-\${{ matrix.ocr_mode }}-apk
+          path: markaz-sharaf/dist/*.apk
           if-no-files-found: error
           retention-days: 14
