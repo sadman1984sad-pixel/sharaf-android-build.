@@ -335,27 +335,61 @@ function parseOcrWords(data,imageWidth,sourceImage=''){
  parsed.rows.forEach(row=>addImported(row.name,row.price,{rawName:row.rawName,confidence:row.confidence,sourceImage,rowNumber:row.rowIndex}));
  return parsed;
 }
+function captureImportInputs(){
+ document.querySelectorAll('[data-import-name]').forEach(el=>{const i=Number(el.dataset.importName);if(importedRows[i])importedRows[i].name=el.value.trim();});
+ document.querySelectorAll('[data-import-price]').forEach(el=>{const i=Number(el.dataset.importPrice);if(importedRows[i])importedRows[i].price=Number(el.value);});
+ document.querySelectorAll('[data-import-check]').forEach(el=>{const i=Number(el.dataset.importCheck);if(importedRows[i])importedRows[i].checked=el.checked;});
+ document.querySelectorAll('[data-import-match]').forEach(el=>{const i=Number(el.dataset.importMatch);if(importedRows[i])importedRows[i].selectedMatchId=el.value;});
+}
 function renderImportRows(){
+ const exactCount=importedRows.filter(r=>r.matchId).length;
+ const similarCount=importedRows.filter(r=>!r.matchId&&(r.similar||[]).length).length;
+ const lowCount=importedRows.filter(r=>r.confidence<55).length;
  $('importRows').innerHTML=importedRows.map((r,i)=>{
   const candidates=r.matchId?[{product:products.find(p=>p.id===r.matchId),score:1}].filter(x=>x.product):(r.similar||[]);
   const chosen=String(r.selectedMatchId||'');
-  const options='<option value="">'+(candidates.length?'اختر مطابقة أو أكد أنه صنف مستقل':'صنف جديد — إضافة إلى القائمة')+'</option>'+
+  const options='<option value="">'+(candidates.length?'اختر صنفاً مطابقاً أو صنفاً مستقلاً':'صنف جديد — إضافة إلى القائمة')+'</option>'+
    candidates.map(x=>'<option value="'+x.product.id+'" '+(chosen===String(x.product.id)?'selected':'')+'>'+esc(x.product.name)+' · '+Math.round(x.score*100)+'٪ · '+fmt(priceNew(x.product),0)+'</option>').join('')+
-   (candidates.length?'<option value="new_confirmed">إضافة كنوع مستقل رغم التشابه</option>':'');
+   (candidates.length?'<option value="new_confirmed">إضافة كصنف مستقل</option>':'');
   const confidenceClass=r.confidence>=80?'confidence-high':r.confidence>=55?'confidence-mid':'confidence-low';
   const confidenceText=r.confidence>=80?'قراءة جيدة':r.confidence>=55?'تحتاج مراجعة':'قراءة غير مؤكدة';
-  const status=r.matchId?'تطابق حرفي بعد توحيد الهمزات':candidates.length?'أسماء قريبة — اختر المطابقة يدوياً':'لا يوجد تطابق';
+  const status=r.matchId?'تطابق حرفي — جاهز لتحديث السعر':candidates.length?'أسماء متشابهة — تتطلب اختيارك':'صنف جديد';
   return '<tr class="'+(candidates.length?'similar-import':'')+'">'+
    '<td><input type="checkbox" data-import-check="'+i+'" '+(r.checked?'checked':'')+'></td>'+
    '<td><input class="import-name" data-import-name="'+i+'" value="'+esc(r.name)+'"><small class="import-comparison">النص المقروء: '+esc(r.rawName||r.name)+' · '+esc(r.sourceImage||'')+'</small></td>'+
    '<td><input class="import-price" data-import-price="'+i+'" type="number" min="0.01" step="0.01" value="'+esc(r.price)+'"></td>'+
    '<td><select class="import-match" data-import-match="'+i+'">'+options+'</select><small class="import-comparison '+confidenceClass+'">'+confidenceText+' · '+Math.round(r.confidence)+'٪<br>'+status+'</small></td>'+
-   '<td><button type="button" class="import-remove" data-import-remove="'+i+'" aria-label="حذف النتيجة">×</button></td></tr>';
+   '<td class="import-row-actions"><button type="button" class="import-edit-add" data-import-apply-row="'+i+'">تعديل وإضافة</button><button type="button" class="import-remove" data-import-remove="'+i+'" aria-label="حذف النتيجة">×</button></td></tr>';
  }).join('');
- const exactCount=importedRows.filter(r=>r.matchId).length;
- const similarCount=importedRows.filter(r=>!r.matchId&&(r.similar||[]).length).length;
- const lowCount=importedRows.filter(r=>r.confidence<55).length;
- $('importStatus').textContent='استخرجنا '+importedRows.length+' نتيجة: '+exactCount+' مطابقة حرفياً، '+similarCount+' تحتاج اختيار النوع، و'+lowCount+' قراءة منخفضة الثقة. لا تُدمج النتائج المتشابهة تلقائياً.';
+ $('importExactBtn').disabled=!exactCount;
+ $('importExactBtn').textContent='إضافة الأصناف المتطابقة تماماً ('+exactCount+')';
+ $('importStatus').textContent='المتبقي للمراجعة '+importedRows.length+' نتيجة: '+exactCount+' مطابقة تماماً، '+similarCount+' متشابهة تحتاج اختياراً، و'+lowCount+' قراءة منخفضة الثقة. إضافة المطابقات لا تحذف بقية النتائج.';
+}
+function applyImported(mode='all',rowIndex=null){
+ captureImportInputs();
+ let updated=0,added=0,skipped=0;
+ const remaining=[];
+ importedRows.forEach((r,i)=>{
+  const exactOnly=mode==='exact',single=mode==='single'&&i===rowIndex,bulk=mode==='all'||mode==='new';
+  if(exactOnly&&!r.matchId){remaining.push(r);return;}
+  if(mode==='single'&&!single){remaining.push(r);return;}
+  if(!bulk&&!exactOnly&&!single){remaining.push(r);return;}
+  if(!r.checked||!r.name||!Number.isFinite(r.price)||r.price<=0){skipped++;remaining.push(r);return;}
+  const found=findProductMatches(r.name),selected=String(r.selectedMatchId||'');
+  const selectedProduct=selected&&selected!=='new_confirmed'?products.find(p=>String(p.id)===selected):null;
+  const match=selectedProduct||(!selected?found.exact:null);
+  if(match){
+   if(mode==='new'){skipped++;remaining.push(r);return;}
+   match.priceNew=r.price;updated++;return;
+  }
+  if(found.similar.length&&selected!=='new_confirmed'){skipped++;remaining.push(r);return;}
+  products.push({id:Date.now()+added,name:r.name,priceNew:r.price,category:categoryOf(r.name),source:'مستورد من '+(r.sourceImage?'صورة':'مستند'),custom:true});added++;
+ });
+ if(!updated&&!added){toast('لم تتم إضافة نتائج؛ راجع التحديد والمطابقة');return;}
+ importedRows=remaining;
+ save();renderTable();renderHome();renderCategories();renderStats();renderImportRows();
+ toast('تم تحديث '+updated+' وإضافة '+added+' صنفاً'+(remaining.length?' · بقي '+remaining.length+' للمراجعة':''));
+ if(!remaining.length)dismissDialog('importDialog');
 }
 function loadImageElement(file){
  return new Promise((resolve,reject)=>{
@@ -770,9 +804,12 @@ function wire(){
  $('documentInput').onchange=e=>{const file=e.target.files[0];if(file)startDocumentImport(file);e.target.value='';};
  $('closeImport').onclick=()=>dismissDialog('importDialog');
  $('cancelImport').onclick=()=>dismissDialog('importDialog');
- $('applyImported').onclick=()=>applyImported(false);
- $('importAllNew').onclick=()=>applyImported(true);
+ $('applyImported').onclick=()=>applyImported('all');
+ $('importAllNew').onclick=()=>applyImported('new');
+ $('importExactBtn').onclick=()=>applyImported('exact');
  $('importRows').addEventListener('click',e=>{
+  const apply=e.target.closest('[data-import-apply-row]');
+  if(apply){applyImported('single',Number(apply.dataset.importApplyRow));return;}
   const b=e.target.closest('[data-import-remove]');if(!b)return;
   importedRows.splice(Number(b.dataset.importRemove),1);renderImportRows();
  });

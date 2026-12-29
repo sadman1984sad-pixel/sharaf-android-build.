@@ -371,3 +371,12 @@ body.light .edit-row{background:#fff5d8;color:#78520b;border-color:#d5b76e}
 }
 body.light .barcode-manual label,body.light .barcode-result-fields label{color:#615b50}
 body.light .barcode-manual input,body.light .barcode-result-fields input,body.light .barcode-result-fields select{background:#fff;color:#222;border-color:#d6d0c4}
+
+/* Staged OCR import review: exact matches first, remaining rows stay available. */
+.import-toolbar{display:grid;grid-template-columns:1fr;gap:8px}
+.gold-outline-btn{min-height:42px;border:1px solid #d8ae4c;border-radius:12px;background:linear-gradient(145deg,#382b12,#201a10);color:#ffdc7c;font:800 11px Tahoma,Arial,sans-serif;padding:9px;cursor:pointer}
+.gold-outline-btn:disabled{opacity:.45;cursor:not-allowed}
+.import-row-actions{display:flex;align-items:center;justify-content:center;gap:5px;white-space:nowrap}
+.import-edit-add{min-height:32px;border:1px solid #9c762c;border-radius:8px;background:linear-gradient(180deg,#ffe080,#c58a20);color:#211707;font:800 9px Tahoma,Arial,sans-serif;padding:5px 7px;cursor:pointer}
+.import-remove{flex:0 0 28px}
+body.light .gold-outline-btn{background:linear-gradient(145deg,#fff5d9,#f1dfb0);color:#65450b}
