@@ -22,7 +22,7 @@ function normalizeProduct(p){
 function save(){localStorage.setItem(STORAGE_PRODUCTS,JSON.stringify(products));localStorage.setItem(STORAGE_SETTINGS,JSON.stringify(settings));}
 function toast(msg){const t=$('toast');if(!t)return;t.textContent=msg;t.classList.add('show');clearTimeout(toast.timer);toast.timer=setTimeout(()=>t.classList.remove('show'),2500);}
 function esc(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
-function normalizeArabic(s){return String(s||'').normalize('NFD').replace(/[\u064B-\u065F\u0670\u0640]/g,'').replace(/[أإآٱ]/g,'ا').replace(/ى/g,'ي');}
+function normalizeArabic(s){return latinDigits(String(s||'')).normalize('NFD').replace(/[\u064B-\u065F\u0670\u0640]/g,'').replace(/[أإآٱ]/g,'ا').replace(/ى/g,'ي');}
 async function load(){
  try{
   const raw=await fetch('./products.psv').then(r=>{if(!r.ok)throw Error('products.psv');return r.text();});
@@ -386,7 +386,7 @@ function applyImported(mode='all',rowIndex=null){
   if(exactOnly&&!found.exact){remaining.push(r);return;}
   const selectedProduct=selected&&selected!=='new_confirmed'?products.find(p=>String(p.id)===selected):null;
   const selectionIsValid=selectedProduct&&(String(found.exact?.id||'')===selected||found.similar.some(x=>String(x.product.id)===selected));
-  const match=exactOnly?found.exact:(selectionIsValid?selectedProduct:(!selected?found.exact:null));
+  const match=exactOnly?found.exact:(found.exact|| (selectionIsValid?selectedProduct:null));
   if(match){
    if(mode==='new'){skipped++;remaining.push(r);return;}
    match.priceNew=r.price;updated++;return;
