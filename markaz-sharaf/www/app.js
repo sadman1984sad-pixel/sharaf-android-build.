@@ -258,26 +258,51 @@ function editDistance(a,b){
  for(let i=1;i<=x.length;i++){let diagonal=prev[0];prev[0]=i;for(let j=1;j<=y.length;j++){const old=prev[j];prev[j]=Math.min(prev[j]+1,prev[j-1]+1,diagonal+(x[i-1]===y[j-1]?0:1));diagonal=old;}}
  return prev[y.length];
 }
+function canonicalProductName(s){
+ return normalizeArabic(String(s||'')).toLocaleLowerCase('ar')
+  .replace(/[^0-9a-z\u0600-\u06FF]+/g,' ').replace(/\s+/g,' ').trim();
+}
+function editDistance(a,b){
+ const x=canonicalProductName(a).replace(/\s/g,''),y=canonicalProductName(b).replace(/\s/g,'');
+ const prev=Array.from({length:y.length+1},(_,i)=>i);
+ for(let i=1;i<=x.length;i++){let diagonal=prev[0];prev[0]=i;for(let j=1;j<=y.length;j++){const old=prev[j];prev[j]=Math.min(prev[j]+1,prev[j-1]+1,diagonal+(x[i-1]===y[j-1]?0:1));diagonal=old;}}
+ return prev[y.length];
+}
 function similarity(a,b){
- const x=normalizeArabic(a).toLowerCase().replace(/\s+/g,''),y=normalizeArabic(b).toLowerCase().replace(/\s+/g,'');
+ const x=canonicalProductName(a),y=canonicalProductName(b);
  if(!x||!y)return 0;if(x===y)return 1;
- return Math.max(0,1-editDistance(x,y)/Math.max(x.length,y.length));
+ const xa=x.split(' '),ya=y.split(' '),common=xa.filter(t=>ya.includes(t)).length;
+ const dice=(2*common)/(xa.length+ya.length);
+ const chars=Math.max(0,1-editDistance(x,y)/Math.max(x.length,y.length));
+ return Math.max(chars,dice*0.88+chars*0.12);
 }
 function findProductMatches(name){
- const exact=products.find(p=>normalizeArabic(p.name).toLowerCase()===normalizeArabic(name).toLowerCase());
+ const canonical=canonicalProductName(name);
+ const exact=products.find(p=>canonicalProductName(p.name)===canonical);
  if(exact)return {exact,similar:[]};
- const similar=products.map(product=>({product,score:similarity(name,product.name)})).filter(x=>x.score>=.68).sort((a,b)=>b.score-a.score).slice(0,3);
+ const category=categoryOf(String(name||''));
+ const similar=products.filter(p=>p.category===category).map(product=>({product,score:similarity(name,product.name)}))
+  .filter(x=>x.score>=.38).sort((a,b)=>b.score-a.score).slice(0,5);
  return {exact:null,similar};
 }
-function addImported(name,price){
- name=cleanImportedName(name);price=Number(price);
+function addImported(name,price,meta={}){
+ const rawName=String(meta.rawName??name??'').trim();
+ name=String(name||'').replace(/\s+/g,' ').trim();
+ price=Number(price);
  if(name.length<2||!Number.isFinite(price)||price<=0)return;
- const key=normalizeArabic(name).toLowerCase();
- const duplicate=importedRows.find(x=>normalizeArabic(x.name).toLowerCase()===key);
- if(duplicate){duplicate.price=price;return;}
+ const confidence=Number.isFinite(Number(meta.confidence))?Number(meta.confidence):100;
  const found=findProductMatches(name);
- importedRows.push({name,price,checked:true,matchId:found.exact?.id||null,similar:found.similar});
+ const key=canonicalProductName(name);
+ const duplicate=importedRows.find(x=>canonicalProductName(x.name)===key&&Number(x.price)===price&&x.sourceImage===(meta.sourceImage||''));
+ if(duplicate){if(confidence>duplicate.confidence){duplicate.confidence=confidence;duplicate.rawName=rawName;}return;}
+ importedRows.push({
+  name,rawName,price,confidence,sourceImage:meta.sourceImage||'',
+  sourceRow:meta.rowNumber||null,checked:confidence>=45,
+  matchId:found.exact?.id||null,selectedMatchId:found.exact?String(found.exact.id):'',
+  similar:found.similar
+ });
 }
+function parseTextRows(text){
 function parseTextRows(text){
  importedRows=[];
  String(text||'').split(/\r?\n/).forEach(line=>{
@@ -299,111 +324,212 @@ function parseTextRows(text){
   }
  });
 }
-function parseOcrWords(data){
+function parseOcrWords(data,imageWidth,sourceImage=''){
+ const parsed=window.MarkazOcrParser?window.MarkazOcrParser.extract(data,imageWidth):{rows:[],stats:{rowCount:0,averageConfidence:0}};
  importedRows=[];
- const lines=data?.lines||[];
- for(const line of lines){
-  const words=(line.words||[]).filter(w=>w.text&&w.confidence>25&&w.bbox).sort((a,b)=>a.bbox.x0-b.bbox.x0);
-  if(!words.length)continue;
-  const isNum=w=>/^[0-9٠-٩۰-۹][0-9٠-٩۰-۹,٬٫.]*$/.test(String(w.text).replace(/[\s$ل.ج]/g,''));
-  const nums=words.map((w,i)=>({w,i})).filter(x=>isNum(x.w));
-  if(!nums.length)continue;
-  const segments=[];
-  let start=0;
-  for(const n of nums){
-   if(n.i>start){const group=words.slice(start,n.i);if(group.length)segments.push({words:group,left:group[0].bbox.x0,right:group[group.length-1].bbox.x1});}
-   start=n.i+1;
-  }
-  if(start<words.length){const group=words.slice(start);segments.push({words:group,left:group[0].bbox.x0,right:group[group.length-1].bbox.x1});}
-  const pairs=[];
-  for(const n of nums){
-   const center=(n.w.bbox.x0+n.w.bbox.x1)/2;
-   for(const seg of segments){
-    const gap=seg.right<center? n.w.bbox.x0-seg.right : seg.left-n.w.bbox.x1;
-    if(gap>=-2)pairs.push({n,seg,gap});
-   }
-  }
-  pairs.sort((a,b)=>a.gap-b.gap);
-  const usedNums=new Set(),usedSegs=new Set();
-  for(const pair of pairs){
-   if(usedNums.has(pair.n.i)||usedSegs.has(pair.seg))continue;
-   const name=cleanImportedName(pair.seg.words.map(w=>w.text).join(' '));
-   const price=parsePriceToken(pair.n.w.text);
-   if(name.length<2||!price)continue;
-   addImported(name,price);
-   usedNums.add(pair.n.i);usedSegs.add(pair.seg);
-  }
- }
+ parsed.rows.forEach(row=>addImported(row.name,row.price,{rawName:row.rawName,confidence:row.confidence,sourceImage,rowNumber:row.rowIndex}));
+ return parsed;
 }
 function renderImportRows(){
  $('importRows').innerHTML=importedRows.map((r,i)=>{
-  const exact=r.matchId?products.find(p=>p.id===r.matchId):null;
-  const near=(r.similar||[]).filter(x=>x.score>=.68);
-  const comparison=exact?'<b>مطابق:</b> '+esc(exact.name)+' · الحالي '+fmt(priceNew(exact),0):near.length?'<b>أسماء قريبة للمراجعة:</b> '+near.map(x=>esc(x.product.name)+' ('+Math.round(x.score*100)+'٪ · '+fmt(priceNew(x.product),0)+')').join('، '):'لا يوجد تطابق — صنف جديد';
-  const status=exact?'مطابقة تامة — تحديث السعر':near.length?'تشابه محتمل — راجع الاسم قبل الاعتماد':'صنف جديد';
-  return '<tr class="'+(near.length&&!exact?'similar-import':'')+'"><td><input type="checkbox" data-import-check="'+i+'" '+(r.checked?'checked':'')+'></td><td><input class="import-name" data-import-name="'+i+'" value="'+esc(r.name)+'"><small class="import-comparison">'+comparison+'</small></td><td><input class="import-price" data-import-price="'+i+'" type="number" min="0.01" step="0.01" value="'+esc(r.price)+'"></td><td>'+status+'</td></tr>';
+  const candidates=r.matchId?[{product:products.find(p=>p.id===r.matchId),score:1}].filter(x=>x.product):(r.similar||[]);
+  const chosen=String(r.selectedMatchId||'');
+  const options='<option value="">'+(candidates.length?'اختر مطابقة أو أكد أنه صنف مستقل':'صنف جديد — إضافة إلى القائمة')+'</option>'+
+   candidates.map(x=>'<option value="'+x.product.id+'" '+(chosen===String(x.product.id)?'selected':'')+'>'+esc(x.product.name)+' · '+Math.round(x.score*100)+'٪ · '+fmt(priceNew(x.product),0)+'</option>').join('')+
+   (candidates.length?'<option value="new_confirmed">إضافة كنوع مستقل رغم التشابه</option>':'');
+  const confidenceClass=r.confidence>=80?'confidence-high':r.confidence>=55?'confidence-mid':'confidence-low';
+  const confidenceText=r.confidence>=80?'قراءة جيدة':r.confidence>=55?'تحتاج مراجعة':'قراءة غير مؤكدة';
+  const status=r.matchId?'تطابق حرفي بعد توحيد الهمزات':candidates.length?'أسماء قريبة — اختر المطابقة يدوياً':'لا يوجد تطابق';
+  return '<tr class="'+(candidates.length?'similar-import':'')+'">'+
+   '<td><input type="checkbox" data-import-check="'+i+'" '+(r.checked?'checked':'')+'></td>'+
+   '<td><input class="import-name" data-import-name="'+i+'" value="'+esc(r.name)+'"><small class="import-comparison">النص المقروء: '+esc(r.rawName||r.name)+' · '+esc(r.sourceImage||'')+'</small></td>'+
+   '<td><input class="import-price" data-import-price="'+i+'" type="number" min="0.01" step="0.01" value="'+esc(r.price)+'"></td>'+
+   '<td><select class="import-match" data-import-match="'+i+'">'+options+'</select><small class="import-comparison '+confidenceClass+'">'+confidenceText+' · '+Math.round(r.confidence)+'٪<br>'+status+'</small></td>'+
+   '<td><button type="button" class="import-remove" data-import-remove="'+i+'" aria-label="حذف النتيجة">×</button></td></tr>';
  }).join('');
- const exactCount=importedRows.filter(r=>r.matchId).length,similarCount=importedRows.filter(r=>!r.matchId&&(r.similar||[]).length).length;
- $('importStatus').textContent='استخرجنا '+importedRows.length+' صنفاً: '+exactCount+' مطابقاً و'+similarCount+' اسماً متشابهاً يحتاج مراجعتك. لن ندمج المتشابه تلقائياً.';
+ const exactCount=importedRows.filter(r=>r.matchId).length;
+ const similarCount=importedRows.filter(r=>!r.matchId&&(r.similar||[]).length).length;
+ const lowCount=importedRows.filter(r=>r.confidence<55).length;
+ $('importStatus').textContent='استخرجنا '+importedRows.length+' نتيجة: '+exactCount+' مطابقة حرفياً، '+similarCount+' تحتاج اختيار النوع، و'+lowCount+' قراءة منخفضة الثقة. لا تُدمج النتائج المتشابهة تلقائياً.';
+}
+function loadImageElement(file){
+ return new Promise((resolve,reject)=>{
+  const url=URL.createObjectURL(file),img=new Image();
+  img.onload=()=>resolve({img,url});img.onerror=()=>{URL.revokeObjectURL(url);reject(new Error('تعذر فتح الصورة'));};
+  img.src=url;
+ });
+}
+async function imageVariants(file){
+ let image=null,release=()=>{};
+ if(window.createImageBitmap){image=await createImageBitmap(file);release=()=>image.close?.();}
+ else{const loaded=await loadImageElement(file);image=loaded.img;release=()=>URL.revokeObjectURL(loaded.url);}
+ const scale=Math.min(2.4,2800/Math.max(1,image.width),6400/Math.max(1,image.height));
+ const width=Math.max(1,Math.round(image.width*scale)),height=Math.max(1,Math.round(image.height*scale));
+ const gray=document.createElement('canvas');gray.width=width;gray.height=height;
+ const ctx=gray.getContext('2d',{willReadFrequently:true});
+ ctx.filter='grayscale(1) contrast(1.35)';ctx.drawImage(image,0,0,width,height);ctx.filter='none';
+ const binary=document.createElement('canvas');binary.width=width;binary.height=height;
+ const bctx=binary.getContext('2d',{willReadFrequently:true});
+ const pixels=ctx.getImageData(0,0,width,height),hist=new Array(256).fill(0),grayValues=new Uint8Array(width*height);
+ for(let i=0,p=0;i<pixels.data.length;i+=4,p++){
+  const v=Math.round(.299*pixels.data[i]+.587*pixels.data[i+1]+.114*pixels.data[i+2]);grayValues[p]=v;hist[v]++;
+ }
+ const total=grayValues.length;let sum=0;for(let i=0;i<256;i++)sum+=i*hist[i];
+ let sumB=0,wB=0,best=-1,threshold=165;
+ for(let i=0;i<256;i++){
+  wB+=hist[i];if(!wB)continue;const wF=total-wB;if(!wF)break;
+  sumB+=i*hist[i];const mB=sumB/wB,mF=(sum-sumB)/wF;
+  const between=wB*wF*(mB-mF)*(mB-mF);if(between>best){best=between;threshold=i;}
+ }
+ const out=bctx.createImageData(width,height);
+ for(let p=0;p<grayValues.length;p++){const v=grayValues[p]<threshold?0:255,i=p*4;out.data[i]=v;out.data[i+1]=v;out.data[i+2]=v;out.data[i+3]=255;}
+ bctx.putImageData(out,0,0);release();
+ return {gray,binary,width,height};
+}
+function ocrQuality(result){
+ const rows=result.rows||[];
+ if(!rows.length)return -1;
+ const avg=rows.reduce((n,r)=>n+r.confidence,0)/rows.length;
+ const low=rows.filter(r=>r.confidence<40).length;
+ return rows.length*100+avg-low*25;
+}
+async function makeOcrWorker(){
+ await loadScript('https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js');
+ if(!window.Tesseract?.createWorker)throw new Error('OCR engine unavailable');
+ return window.Tesseract.createWorker('ara+eng',1,{logger:m=>{
+  if(m.status==='recognizing text')$('importStatus').textContent='تحليل الصورة: '+Math.round((m.progress||0)*100)+'٪';
+ }});
+}
+async function recognizeCanvas(worker,canvas,sourceImage){
+ const T=window.Tesseract;
+ const passes=[];
+ const modes=[T.PSM?.SINGLE_BLOCK||6,T.PSM?.SPARSE_TEXT||11];
+ for(let i=0;i<modes.length;i++){
+  await worker.setParameters({tessedit_pageseg_mode:modes[i],preserve_interword_spaces:'1',user_defined_dpi:'300'});
+  const result=await worker.recognize(canvas);
+  const parsed=window.MarkazOcrParser.extract(result.data,canvas.width);
+  passes.push({parsed,mode:modes[i],rawText:result.data.text||''});
+ }
+ passes.sort((a,b)=>ocrQuality(b.parsed)-ocrQuality(a.parsed));
+ const best=passes[0]||{parsed:{rows:[]},rawText:''};
+ return {...best.parsed,rawText:best.rawText,mode:best.mode,sourceImage};
 }
 async function startImageImport(files){
  const selected=Array.from(files||[]).filter(file=>file&&file.type.startsWith('image/'));
  if(!selected.length)return;
- openDialog('importDialog');$('importStatus').textContent='جارٍ تجهيز '+selected.length+' صورة…';$('importRows').innerHTML='';
+ openDialog('importDialog');$('importStatus').textContent='جارٍ تحميل قارئ العربية الاحترافي…';$('importRows').innerHTML='';
+ let worker=null;
  try{
-  await loadScript('https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js');
-  if(!window.Tesseract)throw Error('OCR unavailable');
+  worker=await makeOcrWorker();
   const collected=[];
   for(let i=0;i<selected.length;i++){
-   $('importStatus').textContent='قراءة الصورة '+(i+1)+' من '+selected.length+'…';
-   const result=await window.Tesseract.recognize(selected[i],'ara+eng',{logger:m=>{if(m.status==='recognizing text')$('importStatus').textContent='الصورة '+(i+1)+'/'+selected.length+' — استخراج النص '+Math.round((m.progress||0)*100)+'٪';}});
-   importedRows=[];parseOcrWords(result.data);if(!importedRows.length)parseTextRows(result.data.text||'');
-   collected.push(...importedRows);
+   $('importStatus').textContent='تجهيز الصورة '+(i+1)+' من '+selected.length+'…';
+   const variants=await imageVariants(selected[i]);
+   const first=await recognizeCanvas(worker,variants.gray,selected[i].name);
+   const second=await recognizeCanvas(worker,variants.binary,selected[i].name);
+   const best=ocrQuality(second)>ocrQuality(first)?second:first;
+   best.rows.forEach(row=>collected.push({...row,sourceImage:selected[i].name}));
+   $('importStatus').textContent='تم تحليل '+(i+1)+' من '+selected.length+' صور…';
   }
-  importedRows=[];collected.forEach(r=>addImported(r.name,r.price));
+  importedRows=[];
+  collected.forEach(row=>addImported(row.name,row.price,{rawName:row.rawName,confidence:row.confidence,sourceImage:row.sourceImage,rowNumber:row.rowIndex}));
   renderImportRows();
-  if(!importedRows.length)$('importStatus').textContent='لم نستطع تحديد أسماء وأسعار كافية. جرّب صورة أوضح أو استورد ملف Excel/CSV.';
- }catch(e){console.error(e);$('importStatus').textContent='تعذر تشغيل التعرف الضوئي. يلزم اتصال بالإنترنت لأول تحميل لمحرك OCR؛ يمكنك استخدام ملف CSV أو Excel بدلاً منه.';}
+  if(!importedRows.length)$('importStatus').textContent='لم نتمكن من تحديد خلايا أسعار موثوقة. جرّب صورة أوضح أو ملف Excel/CSV.';
+ }catch(e){console.error(e);$('importStatus').textContent='تعذر تشغيل القارئ. تحقق من اتصال الإنترنت ثم أعد المحاولة.';}
+ finally{if(worker)try{await worker.terminate();}catch(e){console.warn(e);}}
+}
+async function nativePdfWords(page,content){
+ const viewport=page.getViewport({scale:1}),words=[];
+ let wordNum=0;
+ for(const item of content.items||[]){
+  const text=String(item.str||'').trim();if(!text)continue;
+  const tr=item.transform||[],x=Number(tr[4])||0,y=Number(tr[5])||0;
+  const h=Math.max(8,Math.abs(Number(tr[3])||12)),w=Math.max(h,Number(item.width)||h*text.length);
+  const y0=viewport.height-y-h;
+  words.push({text,confidence:100,bbox:{x0:x,x1:x+w,y0,y1:y0+h},line_num:1,word_num:wordNum++});
+ }
+ return {words,width:viewport.width};
 }
 async function startDocumentImport(file){
  openDialog('importDialog');$('importStatus').textContent='جارٍ قراءة المستند…';$('importRows').innerHTML='';
+ let worker=null;
  try{
-  const ext=(file.name.split('.').pop()||'').toLowerCase();let text='';
-  if(ext==='csv'||ext==='tsv'||ext==='txt')text=await file.text();
-  else if(ext==='json'){
-   const d=JSON.parse(await file.text());const arr=Array.isArray(d)?d:(d.products||[]);
-   importedRows=[];arr.forEach(p=>addImported(p.name||p.title,p.priceNew??p.price??p.priceOld));renderImportRows();return;
-  }else if(ext==='xlsx'||ext==='xls'){
+  const ext=(file.name.split('.').pop()||'').toLowerCase();
+  if(ext==='csv'||ext==='tsv'||ext==='txt'){
+   parseTextRows(await file.text());renderImportRows();return;
+  }
+  if(ext==='json'){
+   const d=JSON.parse(await file.text()),arr=Array.isArray(d)?d:(d.products||[]);
+   importedRows=[];arr.forEach(p=>addImported(p.name||p.title,p.priceNew??p.price??p.priceOld,{confidence:100,sourceImage:file.name}));renderImportRows();return;
+  }
+  if(ext==='xlsx'||ext==='xls'){
    await loadScript('https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js');
    const wb=window.XLSX.read(await file.arrayBuffer(),{type:'array'}),rows=window.XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{header:1});
-   importedRows=[];rows.forEach(row=>{if(row.length>=2){const a=String(row[0]??''),b=parsePriceToken(row[1]);const c=parsePriceToken(row[0]),d=String(row[1]??'');if(b)addImported(a,b);else if(c)addImported(d,c);}});renderImportRows();return;
-  }else if(ext==='pdf'){
+   importedRows=[];rows.forEach(row=>{
+    if(!row||row.length<2)return;
+    const texts=row.map((v,i)=>({v:String(v??'').trim(),i})).filter(x=>x.v&&!parsePriceToken(x.v));
+    const nums=row.map((v,i)=>({v:parsePriceToken(v),i})).filter(x=>x.v);
+    if(!texts.length||!nums.length)return;
+    const name=texts[0].v,priceCell=nums.sort((a,b)=>Math.abs(a.i-texts[0].i)-Math.abs(b.i-texts[0].i))[0];
+    addImported(name,priceCell.v,{confidence:100,sourceImage:file.name});
+   });
+   renderImportRows();return;
+  }
+  if(ext==='pdf'){
    await loadScript('https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js');
    const pdfjs=window.pdfjsLib;if(!pdfjs)throw Error('PDF reader unavailable');
    pdfjs.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
-   const pdf=await pdfjs.getDocument({data:await file.arrayBuffer()}).promise,parts=[];
-   for(let i=1;i<=pdf.numPages;i++){const page=await pdf.getPage(i),content=await page.getTextContent();parts.push(content.items.map(x=>x.str).join(' '));}
-   text=parts.join('\n');
-  }else throw Error('unsupported');
-  parseTextRows(text);renderImportRows();
-  if(!importedRows.length)$('importStatus').textContent='لم نعثر على صفوف باسم وسعر. تأكد من تنسيق المستند أو استخدم صورة واضحة.';
- }catch(e){console.error(e);$('importStatus').textContent='تعذر قراءة المستند. يدعم التطبيق CSV وTXT وJSON وExcel وPDF؛ ملفات PDF المصورة تحتاج إلى استيرادها كصورة.';}
+   const pdf=await pdfjs.getDocument({data:await file.arrayBuffer()}).promise;
+   let totalNative=0;importedRows=[];
+   for(let i=1;i<=pdf.numPages;i++){
+    const page=await pdf.getPage(i),content=await page.getTextContent(),native=await nativePdfWords(page,content);
+    const result=window.MarkazOcrParser.extract(native,native.width);
+    if(result.rows.length>=2){
+     result.rows.forEach(row=>addImported(row.name,row.price,{rawName:row.rawName,confidence:100,sourceImage:file.name,rowNumber:row.rowIndex}));
+     totalNative+=result.rows.length;continue;
+    }
+    $('importStatus').textContent='الصفحة '+i+' من '+pdf.numPages+' صورة ممسوحة؛ جارٍ التعرف الضوئي…';
+    if(!worker)worker=await makeOcrWorker();
+    const viewport=page.getViewport({scale:2}),canvas=document.createElement('canvas');
+    canvas.width=Math.round(viewport.width);canvas.height=Math.round(viewport.height);
+    await page.render({canvasContext:canvas.getContext('2d'),viewport}).promise;
+    const best=await recognizeCanvas(worker,canvas,file.name+' · صفحة '+i);
+    best.rows.forEach(row=>addImported(row.name,row.price,{rawName:row.rawName,confidence:row.confidence,sourceImage:file.name,rowNumber:row.rowIndex}));
+   }
+   renderImportRows();
+   if(!importedRows.length)$('importStatus').textContent='لم نعثر على صفوف أسعار في صفحات PDF. تأكد من وجود جداول واضحة.';
+   return;
+  }
+  throw new Error('unsupported');
+ }catch(e){console.error(e);$('importStatus').textContent='تعذر قراءة هذا المستند. جرّب صورة أو PDF أو Excel أو CSV.';}
+ finally{if(worker)try{await worker.terminate();}catch(e){console.warn(e);}}
 }
+function applyImported(onlyNew=false){
 function applyImported(onlyNew=false){
  document.querySelectorAll('[data-import-name]').forEach(el=>{const i=Number(el.dataset.importName);if(importedRows[i])importedRows[i].name=el.value.trim();});
  document.querySelectorAll('[data-import-price]').forEach(el=>{const i=Number(el.dataset.importPrice);if(importedRows[i])importedRows[i].price=Number(el.value);});
  document.querySelectorAll('[data-import-check]').forEach(el=>{const i=Number(el.dataset.importCheck);if(importedRows[i])importedRows[i].checked=el.checked;});
+ document.querySelectorAll('[data-import-match]').forEach(el=>{const i=Number(el.dataset.importMatch);if(importedRows[i])importedRows[i].selectedMatchId=el.value;});
  let updated=0,added=0,skipped=0;
  for(const r of importedRows){
   if(!r.checked||!r.name||!Number.isFinite(r.price)||r.price<=0){skipped++;continue;}
-  const match=products.find(p=>normalizeArabic(p.name).toLowerCase()===normalizeArabic(r.name).toLowerCase());
-  if(match){if(!onlyNew){match.priceNew=r.price;updated++;}else skipped++;}
-  else{products.push({id:Date.now()+added,name:r.name,priceNew:r.price,category:categoryOf(r.name),source:'مستورد من قائمة',custom:true});added++;}
+  const found=findProductMatches(r.name);
+  const selected=String(r.selectedMatchId||'');
+  const exact=found.exact;
+  const match=selected&&selected!=='new_confirmed'?products.find(p=>String(p.id)===selected):(!selected?exact:null);
+  if(match){
+   if(!onlyNew){match.priceNew=r.price;updated++;}else skipped++;
+   continue;
+  }
+  if(found.similar.length&&selected!=='new_confirmed'&&!onlyNew){skipped++;continue;}
+  if(found.similar.length&&onlyNew&&selected!=='new_confirmed'){skipped++;continue;}
+  products.push({id:Date.now()+added,name:r.name,priceNew:r.price,category:categoryOf(r.name),source:'مستورد من '+(r.sourceImage?'صورة':'مستند'),custom:true});added++;
  }
- if(!updated&&!added){toast('لم يتم تطبيق أي تغيير');return;}
+ if(!updated&&!added){toast('لم يتم تطبيق أي تغيير؛ راجع اختيارات المطابقة');return;}
  save();renderTable();renderHome();renderCategories();renderStats();dismissDialog('importDialog');
- toast('تم تحديث '+updated+' وإضافة '+added+' صنفاً'+(skipped?' · تم تجاوز '+skipped:''));
+ toast('تم تحديث '+updated+' وإضافة '+added+' صنفاً'+(skipped?' · تم تجاوز '+skipped+' للمراجعة':''));
 }
+async function exportExcel(){
 async function exportExcel(){
  try{
   await loadScript('https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js');
@@ -492,6 +618,14 @@ function wire(){
  $('cancelImport').onclick=()=>dismissDialog('importDialog');
  $('applyImported').onclick=()=>applyImported(false);
  $('importAllNew').onclick=()=>applyImported(true);
+ $('importRows').addEventListener('click',e=>{
+  const b=e.target.closest('[data-import-remove]');if(!b)return;
+  importedRows.splice(Number(b.dataset.importRemove),1);renderImportRows();
+ });
+ $('importRows').addEventListener('change',e=>{
+  const s=e.target.closest('[data-import-match]');if(!s)return;
+  const i=Number(s.dataset.importMatch);if(importedRows[i])importedRows[i].selectedMatchId=s.value;
+ });
  $('exportExcelBtn').onclick=exportExcel;
  $('exportPdfBtn').onclick=exportPdf;
  $('exportJsonQuickBtn').onclick=exportJson;
