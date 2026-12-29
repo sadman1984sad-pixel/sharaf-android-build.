@@ -100,7 +100,7 @@ jobs:
             density=$(echo "$spec" | cut -d: -f1)
             size=$(echo "$spec" | cut -d: -f2)
             mkdir -p "android/app/src/main/res/mipmap-$density"
-            convert "www/assets/brand-emblem.webp" -resize "$sizex$size" "android/app/src/main/res/mipmap-$density/ic_launcher.png"
+            convert "www/assets/brand-emblem.webp" -resize "${size}x${size}" "android/app/src/main/res/mipmap-$density/ic_launcher.png"
             cp "android/app/src/main/res/mipmap-$density/ic_launcher.png" "android/app/src/main/res/mipmap-$density/ic_launcher_round.png"
           done
           rm -f android/app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml android/app/src/main/res/mipmap-anydpi-v26/ic_launcher_round.xml
