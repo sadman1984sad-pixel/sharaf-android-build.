@@ -9,7 +9,6 @@ on:
       - feature/smart-photo-import-vertical-filter-back-20261229
       - feature/gallery-image-import-20261229
       - feature/professional-arabic-table-reader-20261229
-      - feature/dual-ocr-online-bundled-20261229
     paths:
       - 'markaz-sharaf/**'
       - '.github/workflows/markaz-sharaf-apk.yml'
@@ -94,8 +93,10 @@ jobs:
           mkdir -p dist
           cp "$APK" dist/Markaz-Sharaf-0.2.9-OCR-Online.apk
           APKSIGNER="$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -n1)"
-          "$APKSIGNER" verify --print-certs dist/Markaz-Sharaf-0.2.9-OCR-Online.apk > dist/online-signature.txt
-          grep 'Signer #1 certificate SHA-256 digest' dist/online-signature.txt
+          "$APKSIGNER" verify --verbose --print-certs dist/Markaz-Sharaf-0.2.9-OCR-Online.apk 2>&1 | tee dist/online-signature.txt
+          ONLINE_CERT="$(awk 'tolower($0) ~ /certificate sha-256 digest/ {print $NF; exit}' dist/online-signature.txt)"
+          test -n "$ONLINE_CERT"
+          echo "Online signing certificate SHA-256: $ONLINE_CERT"
           ls -lh dist/Markaz-Sharaf-0.2.9-OCR-Online.apk
       - name: Upload online APK artifact
         uses: actions/upload-artifact@v4
@@ -143,9 +144,9 @@ jobs:
           unzip -l "$APK" | grep -q 'assets/public/assets/tesseract/lang/eng.traineddata$'
           unzip -l "$APK" | grep -q 'assets/public/assets/tesseract/core/tesseract-core-lstm.wasm.js'
           APKSIGNER="$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -n1)"
-          "$APKSIGNER" verify --print-certs dist/Markaz-Sharaf-0.2.9-OCR-Bundled.apk > dist/bundled-signature.txt
-          ONLINE_CERT="$(awk -F': ' '/Signer #1 certificate SHA-256 digest/{print $2;exit}' dist/online-signature.txt)"
-          BUNDLED_CERT="$(awk -F': ' '/Signer #1 certificate SHA-256 digest/{print $2;exit}' dist/bundled-signature.txt)"
+          "$APKSIGNER" verify --verbose --print-certs dist/Markaz-Sharaf-0.2.9-OCR-Bundled.apk 2>&1 | tee dist/bundled-signature.txt
+          ONLINE_CERT="$(awk 'tolower($0) ~ /certificate sha-256 digest/ {print $NF; exit}' dist/online-signature.txt)"
+          BUNDLED_CERT="$(awk 'tolower($0) ~ /certificate sha-256 digest/ {print $NF; exit}' dist/bundled-signature.txt)"
           test -n "$ONLINE_CERT"
           test "$ONLINE_CERT" = "$BUNDLED_CERT"
           echo "Both APK variants share the same signing certificate: $ONLINE_CERT"
