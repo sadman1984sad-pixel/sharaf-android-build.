@@ -336,3 +336,5 @@ body.light .edit-row{background:#fff5d8;color:#78520b;border-color:#d5b76e}
 .import-preview tr.similar-import{background:rgba(225,174,55,.10)}
 .import-preview tr.similar-import .import-comparison{color:#f1cf7d}
 @media(max-width:390px){.products-layout{grid-template-columns:35px minmax(0,1fr);gap:5px}.products-layout>.alphabet-panel{padding:6px 3px}.products-layout>.alphabet-panel .alphabet-filter button{height:23px;flex-basis:23px;font-size:9px}.import-comparison{font-size:8px}}
+
+.image-source-actions{display:grid;grid-template-columns:1fr;gap:12px;margin:18px 0}.image-source-actions button{min-height:58px;width:100%;font-size:15px}.image-source-actions .camera-btn{background:linear-gradient(135deg,#087d78,#07545a)}
