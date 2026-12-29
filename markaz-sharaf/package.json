@@ -1,0 +1,19 @@
+{
+  "name": "markaz-dokhan-android",
+  "version": "0.2.3",
+  "private": true,
+  "description": "مركز دخان - دفتر الأسعار الذكي",
+  "scripts": {
+    "android:add": "cap add android",
+    "android:sync": "cap sync android",
+    "android:build:debug": "cap sync android && cd android && ./gradlew assembleDebug"
+  },
+  "dependencies": {
+    "@capacitor/android": "^8.0.0",
+    "@capacitor/core": "^8.0.0"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^8.0.0",
+    "typescript": "^5.8.3"
+  }
+}
