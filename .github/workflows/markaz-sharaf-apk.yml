@@ -13,6 +13,12 @@ on:
     paths:
       - 'markaz-sharaf/**'
       - '.github/workflows/markaz-sharaf-apk.yml'
+  pull_request:
+    branches:
+      - main
+    paths:
+      - 'markaz-sharaf/**'
+      - '.github/workflows/markaz-sharaf-apk.yml'
 permissions:
   contents: read
 jobs:
