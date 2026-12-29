@@ -248,7 +248,7 @@ function loadScript(src){
 function latinDigits(s){return String(s||'').replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/[۰-۹]/g,d=>'۰۱۲۳۴۵۶۷۸۹'.indexOf(d));}
 function parsePriceToken(s){
  let v=latinDigits(String(s||'')).replace(/[٬،]/g,',').replace(/[٫]/g,'.').replace(/[^0-9.,]/g,'').replace(/,/g,'');
- if(/^\\d{1,3}(\\.\\d{3})+$/.test(v))v=v.replace(/\\./g,'');
+ if(/^\d{1,3}(\.\d{3})+$/.test(v))v=v.replace(/\./g,'');
  const n=Number(v);return Number.isFinite(n)&&n>0?n:null;
 }
 function cleanImportedName(s){return String(s||'').replace(/[|؛،,:؛]/g,' ').replace(/\s+/g,' ').trim().replace(/^[#\-–—]+|[#\-–—]+$/g,'');}
@@ -302,7 +302,6 @@ function addImported(name,price,meta={}){
   similar:found.similar
  });
 }
-function parseTextRows(text){
 function parseTextRows(text){
  importedRows=[];
  String(text||'').split(/\r?\n/).forEach(line=>{
@@ -505,7 +504,6 @@ async function startDocumentImport(file){
  finally{if(worker)try{await worker.terminate();}catch(e){console.warn(e);}}
 }
 function applyImported(onlyNew=false){
-function applyImported(onlyNew=false){
  document.querySelectorAll('[data-import-name]').forEach(el=>{const i=Number(el.dataset.importName);if(importedRows[i])importedRows[i].name=el.value.trim();});
  document.querySelectorAll('[data-import-price]').forEach(el=>{const i=Number(el.dataset.importPrice);if(importedRows[i])importedRows[i].price=Number(el.value);});
  document.querySelectorAll('[data-import-check]').forEach(el=>{const i=Number(el.dataset.importCheck);if(importedRows[i])importedRows[i].checked=el.checked;});
@@ -529,7 +527,6 @@ function applyImported(onlyNew=false){
  save();renderTable();renderHome();renderCategories();renderStats();dismissDialog('importDialog');
  toast('تم تحديث '+updated+' وإضافة '+added+' صنفاً'+(skipped?' · تم تجاوز '+skipped+' للمراجعة':''));
 }
-async function exportExcel(){
 async function exportExcel(){
  try{
   await loadScript('https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js');
