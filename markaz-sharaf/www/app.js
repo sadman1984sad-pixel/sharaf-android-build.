@@ -814,7 +814,7 @@ function wire(){
  $('darkModeBtn').onclick=()=>setTheme('dark');
  $('lightModeBtn').onclick=()=>setTheme('light');
  $('exportBtn').onclick=exportJson;$('exportCsvBtn').onclick=exportCsv;
- $('exportExcelBtn').onclick=exportExcel;$('exportPdfBtn').onclick=exportPdf;$('sharePricesBtn').onclick=sharePrices;
+ $('exportExcelBtn').onclick=exportExcel;$('exportPdfBtn').onclick=exportPdf;$('sharePricesBtn').onclick=sharePrices;$('exportJsonQuickBtn').onclick=exportJson;$('savePricesBtn').onclick=exportJson;
  $('importBtn').onclick=()=>$('backupInput').click();
  $('backupInput').onchange=e=>e.target.files[0]&&importBackup(e.target.files[0]);
  $('resetBtn').onclick=()=>{
