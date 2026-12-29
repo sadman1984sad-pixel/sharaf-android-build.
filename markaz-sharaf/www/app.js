@@ -5,6 +5,7 @@ const ARABIC_LETTERS=['ا','ب','ت','ث','ج','ح','خ','د','ذ','ر','ز','س
 let originalProducts=[],products=[],categories=['دخان','معسل','فحم','إكسسوارات'];
 let settings={rate:DEFAULT_RATE,rateDate:'27-12-2026',rateLabel:'سعر قابل للتعديل',theme:'dark'};
 let activeLetter='all',wired=false,currentView='home',dialogStack=[],lastHomeBack=0,suppressNextPop=false;
+let barcodeReader=null,barcodeControls=null,barcodeScanned=false;
 const $=id=>document.getElementById(id);
 const fmt=(n,d=2)=>new Intl.NumberFormat('en-US',{minimumFractionDigits:d,maximumFractionDigits:d}).format(Number(n)||0);
 // Product source prices are stored in the new Syrian pound.
@@ -55,6 +56,7 @@ function renderCategories(){
  sel.value=categories.includes(cur)?cur:'all';
  $('categoryChips').innerHTML=categories.map(c=>'<span class="chip">'+esc(c)+' · '+products.filter(p=>p.category===c).length+'</span>').join('');
  $('productCategory').innerHTML=categories.map(c=>'<option value="'+esc(c)+'">'+esc(c)+'</option>').join('');
+ if($('barcodeCategory'))$('barcodeCategory').innerHTML=categories.map(c=>'<option value="'+esc(c)+'">'+esc(c)+'</option>').join('');
  $('statCategories').textContent=categories.length;
 }
 function renderAlphabet(){
@@ -133,6 +135,7 @@ function openDialog(id){
 }
 function dismissDialog(id){
  const d=$(id);if(!d)return;
+ if(id==='barcodeDialog')stopBarcodeCamera();
  if(d.open)d.close();
  const top=dialogStack[dialogStack.length-1];
  if(top===id){
@@ -557,6 +560,195 @@ function importBackup(f){
  };
  r.readAsText(f);
 }
+function gs1Date(value){
+ const s=String(value||'');
+ if(!/^\d{6}$/.test(s))return '';
+ const yy=Number(s.slice(0,2)),year=yy<=49?2000+yy:1900+yy,month=Number(s.slice(2,4)),day=Number(s.slice(4,6));
+ const date=new Date(Date.UTC(year,month-1,day));
+ if(date.getUTCFullYear()!==year||date.getUTCMonth()!==month-1||date.getUTCDate()!==day)return '';
+ return year+'-'+String(month).padStart(2,'0')+'-'+String(day).padStart(2,'0');
+}
+function parseGs1Barcode(raw){
+ const text=String(raw||'').replace(/^\]C[0-9]/,'').replace(/\u001d/g,'|').trim();
+ const result={gtin:'',lot:'',productionDate:'',bestBeforeDate:'',expiryDate:'',serial:''};
+ const store=(ai,value)=>{
+  if(ai==='01'||ai==='02')result.gtin=value;
+  if(ai==='10')result.lot=value;
+  if(ai==='11')result.productionDate=gs1Date(value);
+  if(ai==='13')result.packagingDate=gs1Date(value);
+  if(ai==='15')result.bestBeforeDate=gs1Date(value);
+  if(ai==='17')result.expiryDate=gs1Date(value);
+  if(ai==='21')result.serial=value;
+ };
+ const parenthesized=[...text.matchAll(/\((\d{2,4})\)([^()]*)/g)];
+ if(parenthesized.length){
+  parenthesized.forEach((m,i)=>store(m[1],m[2].split('|')[0].trim()));
+  return result;
+ }
+ let s=text.replace(/\s+/g,'');
+ if(s.startsWith('01')&&s.length>=16){
+  store('01',s.slice(2,16));s=s.slice(16);
+ }
+ const fixed=['11','13','15','17'];
+ let guard=0;
+ while(s&&guard++<20){
+  s=s.replace(/^\|/,'');
+  if(s.startsWith('10')||s.startsWith('21')){
+   const ai=s.slice(0,2);let tail=s.slice(2),next=-1;
+   const markers=['|01','|02','|11','|13','|15','|17','|21'];
+   for(const marker of markers){const pos=tail.indexOf(marker);if(pos>=0&&(next<0||pos<next))next=pos;}
+   const value=(next<0?tail:tail.slice(0,next)).slice(0,20);
+   store(ai,value);s=next<0?'':tail.slice(next+1);continue;
+  }
+  const ai=s.slice(0,2);
+  if(fixed.includes(ai)&&s.length>=8){store(ai,s.slice(2,8));s=s.slice(8);continue;}
+  if(ai==='01'&&s.length>=16){store(ai,s.slice(2,16));s=s.slice(16);continue;}
+  break;
+ }
+ return result;
+}
+function openBarcodeDialog(){
+ resetBarcodeForm();
+ $('barcodeCategory').innerHTML=categories.map(c=>'<option value="'+esc(c)+'">'+esc(c)+'</option>').join('');
+ openDialog('barcodeDialog');
+ $('barcodeStatus').textContent='ابدأ تشغيل الكاميرا أو اختر صورة للباركود. يمكنك أيضاً إدخال الرقم يدوياً.';
+}
+async function ensureBarcodeReader(){
+ await loadScript('https://unpkg.com/@zxing/browser@0.2.1/umd/zxing-browser.min.js');
+ if(!window.ZXingBrowser?.BrowserMultiFormatReader)throw new Error('تعذر تحميل مكتبة قراءة الباركود');
+ if(!barcodeReader)barcodeReader=new window.ZXingBrowser.BrowserMultiFormatReader();
+ return barcodeReader;
+}
+async function startBarcodeCamera(){
+ const button=$('barcodeStartBtn');
+ if(button){button.disabled=true;button.textContent='جارٍ تشغيل الكاميرا…';}
+ try{
+  const reader=await ensureBarcodeReader();
+  const devices=await window.ZXingBrowser.BrowserCodeReader.listVideoInputDevices();
+  const back=devices.find(d=>/back|rear|environment|الخلف/i.test(d.label||''))||devices[devices.length-1];
+  barcodeScanned=false;
+  $('barcodeStatus').textContent='وجّه الباركود إلى الإطار. أبقه ثابتاً وواضحاً.';
+  barcodeControls=await reader.decodeFromVideoDevice(back?.deviceId, $('barcodeVideo'),(result,error,controls)=>{
+   if(result&&!barcodeScanned){
+    barcodeScanned=true;
+    if(controls)barcodeControls=controls;
+    stopBarcodeCamera();
+    handleBarcodeRead(result.getText(),String(result.getBarcodeFormat?.()||''));
+   }
+  });
+ }catch(error){
+  console.error(error);
+  $('barcodeStatus').textContent='تعذر تشغيل الكاميرا. اسمح للتطبيق باستخدام الكاميرا، أو اختر صورة للباركود.';
+ }finally{
+  if(button){button.disabled=false;button.textContent='تشغيل الكاميرا';}
+ }
+}
+function stopBarcodeCamera(){
+ try{barcodeControls?.stop?.();}catch(e){console.warn(e);}
+ barcodeControls=null;
+ const video=$('barcodeVideo');
+ if(video){try{video.pause();}catch(e){}video.srcObject=null;}
+}
+async function scanBarcodeImage(file){
+ if(!file)return;
+ $('barcodeStatus').textContent='جارٍ قراءة الباركود من الصورة…';
+ try{
+  const reader=await ensureBarcodeReader(),url=URL.createObjectURL(file),image=new Image();
+  try{
+   await new Promise((resolve,reject)=>{image.onload=resolve;image.onerror=reject;image.src=url;});
+   const result=await reader.decodeFromImageElement(image);
+   handleBarcodeRead(result.getText(),String(result.getBarcodeFormat?.()||''));
+  }finally{URL.revokeObjectURL(url);}
+ }catch(error){
+  console.error(error);$('barcodeStatus').textContent='لم نعثر على باركود واضح في الصورة. قرّب الصورة أو حسّن الإضاءة.';
+ }
+}
+async function lookupBarcodeProduct(code){
+ const fields='product_name,product_name_ar,product_name_en,generic_name,brands,origins,manufacturing_places,categories,quantity,code';
+ const bases=[
+  'https://world.openfoodfacts.org/api/v2/product/',
+  'https://world.openproductsfacts.org/api/v2/product/',
+  'https://world.openbeautyfacts.org/api/v2/product/'
+ ];
+ for(const base of bases){
+  try{
+   const response=await fetch(base+encodeURIComponent(code)+'.json?fields='+fields,{headers:{Accept:'application/json'},cache:'no-store'});
+   if(!response.ok)continue;
+   const data=await response.json(),p=data?.product;
+   if(data?.status===1&&p){
+    const name=p.product_name_ar||p.product_name||p.product_name_en||p.generic_name||'';
+    return {name,brand:p.brands||'',description:p.generic_name||p.categories||p.quantity||'',
+     origin:p.origins||p.manufacturing_places||'',quantity:p.quantity||'',source:base};
+   }
+  }catch(error){console.warn('Barcode lookup source unavailable',base,error);}
+ }
+ return null;
+}
+async function handleBarcodeRead(raw,format=''){
+ const gs1=parseGs1Barcode(raw),code=gs1.gtin||String(raw||'').trim();
+ $('barcodeCode').value=code;
+ $('barcodeManualInput').value=raw;
+ if(gs1.lot)$('barcodeLot').value=gs1.lot;
+ if(gs1.productionDate)$('barcodeProductionDate').value=gs1.productionDate;
+ if(gs1.expiryDate)$('barcodeExpiryDate').value=gs1.expiryDate;
+ if(gs1.bestBeforeDate&&!$('barcodeExpiryDate').value)$('barcodeExpiryDate').value=gs1.bestBeforeDate;
+ $('barcodeStatus').textContent='تمت قراءة الرمز '+(format?'('+format+')':'')+' · '+code+' · جارٍ البحث عن بيانات المنتج…';
+ $('barcodeLookupNote').textContent=gs1.gtin?'تم العثور على GTIN وقراءة بيانات GS1 المضمّنة حيث توفرت.':'تمت قراءة محتوى الرمز. إذا لم يكن GS1 فقد لا يتضمن تاريخ التشغيلة أو الصلاحية.';
+ const existing=products.find(p=>p.barcode&&String(p.barcode)===String(code));
+ if(existing){
+  $('barcodeProductName').value=existing.name||'';
+  $('barcodeBrand').value=existing.brand||'';
+  $('barcodeDescription').value=existing.description||'';
+  $('barcodeOrigin').value=existing.origin||'';
+  $('barcodePrice').value=priceNew(existing)||'';
+  $('barcodeCategory').value=existing.category||categories[0];
+  $('barcodeStatus').textContent='هذا الباركود مسجل مسبقاً باسم: '+existing.name+' — يمكنك تحديث سعره.';
+ }
+ const details=await lookupBarcodeProduct(code);
+ if(details){
+  if(details.name&&!$('barcodeProductName').value)$('barcodeProductName').value=details.name;
+  if(details.brand&&!$('barcodeBrand').value)$('barcodeBrand').value=details.brand;
+  if(details.description&&!$('barcodeDescription').value)$('barcodeDescription').value=details.description;
+  if(details.origin&&!$('barcodeOrigin').value)$('barcodeOrigin').value=details.origin;
+  $('barcodeLookupNote').textContent='مصدر البيانات: قاعدة منتجات عامة. قد لا تحتوي على كل المنتجات أو تواريخ التصنيع والانتهاء.';
+  $('barcodeStatus').textContent='تم العثور على بيانات المنتج. راجع الاسم والمنشأ وأدخل سعر البيع.';
+ }else{
+  $('barcodeStatus').textContent='تمت قراءة الباركود، لكن لم نجد سجل منتج مطابقاً في قواعد البيانات المتاحة. أدخل الاسم يدوياً ثم احفظ.';
+ }
+}
+async function lookupManualBarcode(){
+ const raw=$('barcodeManualInput').value.trim();
+ if(!raw){toast('أدخل رقم الباركود أولاً');return;}
+ handleBarcodeRead(raw,'إدخال يدوي');
+}
+function saveBarcodeProduct(){
+ const name=$('barcodeProductName').value.trim(),code=$('barcodeCode').value.trim();
+ const price=Number($('barcodePrice').value),category=$('barcodeCategory').value;
+ if(!name){toast('أدخل اسم المنتج قبل الحفظ');$('barcodeProductName').focus();return;}
+ if(!Number.isFinite(price)||price<=0){toast('أدخل سعر البيع بالليرة الجديدة');$('barcodePrice').focus();return;}
+ const metadata={
+  barcode:code,brand:$('barcodeBrand').value.trim(),description:$('barcodeDescription').value.trim(),
+  origin:$('barcodeOrigin').value.trim(),lot:$('barcodeLot').value.trim(),
+  productionDate:$('barcodeProductionDate').value,expiryDate:$('barcodeExpiryDate').value
+ };
+ const existing=code?products.find(p=>String(p.barcode||'')===code):null;
+ if(existing){
+  existing.priceNew=price;Object.assign(existing,metadata);existing.category=category||existing.category;
+  existing.source='تحديث عبر قارئ الباركود';
+  save();renderTable();renderHome();renderCategories();renderStats();dismissDialog('barcodeDialog');
+  toast('تم تحديث سعر الصنف المسجل بالباركود');
+  return;
+ }
+ products.push({id:Date.now(),name,priceNew:price,category:category||categoryOf(name),
+  source:'إضافة عبر قارئ الباركود',custom:true,...metadata});
+ save();renderTable();renderHome();renderCategories();renderStats();
+ stopBarcodeCamera();dismissDialog('barcodeDialog');
+ toast('تمت إضافة '+name+' إلى قائمة الأصناف');
+}
+function resetBarcodeForm(){
+ ['barcodeManualInput','barcodeCode','barcodeProductName','barcodeBrand','barcodeDescription','barcodeOrigin','barcodeLot','barcodeProductionDate','barcodeExpiryDate','barcodePrice'].forEach(id=>$(id).value='');
+ $('barcodeLookupNote').textContent='الاسم والمنشأ يعتمدان على قواعد بيانات المنتجات المتاحة. السعر يُدخل يدوياً. التواريخ تُقرأ من رموز GS1 عند تضمينها.';
+}
 function openImageSource(){openDialog('imageSourceDialog');}
 function wire(){
  if(wired)return;wired=true;
@@ -604,6 +796,15 @@ function wire(){
  };
  $('photoBtn').onclick=openImageSource;
  $('homeScanBtn').onclick=openImageSource;
+  $('homeBarcodeBtn').onclick=openBarcodeDialog;
+  $('barcodePricesBtn').onclick=openBarcodeDialog;
+  $('barcodeCloseBtn').onclick=()=>dismissDialog('barcodeDialog');
+  $('barcodeStartBtn').onclick=startBarcodeCamera;
+  $('barcodeStopBtn').onclick=stopBarcodeCamera;
+  $('barcodeGalleryBtn').onclick=()=>$('barcodeImageInput').click();
+  $('barcodeImageInput').onchange=e=>{const file=e.target.files[0];if(file)scanBarcodeImage(file);e.target.value='';};
+  $('barcodeManualLookupBtn').onclick=lookupManualBarcode;
+  $('barcodeSaveBtn').onclick=saveBarcodeProduct;
  $('imageSourceClose').onclick=()=>dismissDialog('imageSourceDialog');
  $('chooseCameraBtn').onclick=()=>{dismissDialog('imageSourceDialog');$('photoInput').click();};
  $('chooseGalleryBtn').onclick=()=>{dismissDialog('imageSourceDialog');$('photoGalleryInput').click();};
