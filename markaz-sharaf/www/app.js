@@ -378,10 +378,10 @@ function applyImported(mode='all',rowIndex=null){
  let updated=0,added=0,skipped=0;
  const remaining=[];
  importedRows.forEach((r,i)=>{
-  const exactOnly=mode==='exact',single=mode==='single'&&i===rowIndex,bulk=mode==='all'||mode==='new';
+  const exactOnly=mode==='exact',single=mode==='single'&&i===rowIndex,bulk=mode==='all'||mode==='new'||mode==='selected';
   if(mode==='single'&&!single){remaining.push(r);return;}
   if(!bulk&&!exactOnly&&!single){remaining.push(r);return;}
-  if(!r.checked||!r.name||!Number.isFinite(r.price)||r.price<=0){skipped++;remaining.push(r);return;}
+  if((mode!=='all'&&!r.checked)||!r.name||!Number.isFinite(r.price)||r.price<=0){skipped++;remaining.push(r);return;}
   const found=findProductMatches(r.name),selected=String(r.selectedMatchId||'');
   if(exactOnly&&!found.exact){remaining.push(r);return;}
   const selectedProduct=selected&&selected!=='new_confirmed'?products.find(p=>String(p.id)===selected):null;
@@ -800,7 +800,8 @@ function wire(){
  $('documentInput').onchange=e=>{const file=e.target.files[0];if(file)startDocumentImport(file);e.target.value='';};
  $('closeImport').onclick=()=>dismissDialog('importDialog');
  $('cancelImport').onclick=()=>dismissDialog('importDialog');
- $('applyImported').onclick=()=>applyImported('all');
+ $('applyAllImported').onclick=()=>applyImported('all');
+ $('applyImported').onclick=()=>applyImported('selected');
  $('importAllNew').onclick=()=>applyImported('new');
  $('importExactBtn').onclick=()=>applyImported('exact');
  $('importRows').addEventListener('click',e=>{
