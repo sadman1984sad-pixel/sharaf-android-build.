@@ -452,6 +452,7 @@ async function makeOcrWorker(){
   options.workerPath='./assets/tesseract/worker.min.js';
   options.corePath='./assets/tesseract/core';
   options.langPath='./assets/tesseract/lang';
+  options.gzip=false;
   options.workerBlobURL=false;
  }
  return window.Tesseract.createWorker('ara+eng',1,options);
