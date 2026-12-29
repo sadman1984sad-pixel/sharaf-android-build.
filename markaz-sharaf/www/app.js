@@ -247,8 +247,9 @@ function bytesToBase64(value){
  for(let i=0;i<bytes.length;i+=0x8000)binary+=String.fromCharCode(...bytes.subarray(i,i+0x8000));
  return btoa(binary);
 }
+function fileActionsPlugin(){return window.Capacitor?.Plugins?.FileActions||window.Capacitor?.registerPlugin?.('FileActions')||null;}
 async function saveDeviceFile(fileName,mimeType,dataBase64){
- const native=window.Capacitor?.Plugins?.FileActions;
+ const native=fileActionsPlugin();
  if(native?.saveFile){
   try{await native.saveFile({fileName,mimeType,data:dataBase64});toast('تم حفظ '+fileName+' في المكان الذي اخترته');return true;}
   catch(error){if(String(error?.message||'').includes('لم يتم اختيار'))return false;console.error(error);toast('تعذر الحفظ عبر مدير الملفات');return false;}
@@ -257,7 +258,7 @@ async function saveDeviceFile(fileName,mimeType,dataBase64){
  download(fileName,new Blob([bytes],{type:mimeType}));toast('تم تنزيل الملف؛ تحقق من مجلد التنزيلات');return true;
 }
 async function shareDeviceFile(fileName,mimeType,dataBase64){
- const native=window.Capacitor?.Plugins?.FileActions;
+ const native=fileActionsPlugin();
  if(native?.shareFile){
   try{await native.shareFile({fileName,mimeType,data:dataBase64,chooserTitle:'مشاركة ملف مركز شرف'});return true;}
   catch(error){console.error(error);toast('تعذر فتح قائمة المشاركة');return false;}
