@@ -88,7 +88,8 @@ function filtered(){
  return list;
 }
 function rowHtml(p,i,edit=false){
- return '<tr><td>'+(i+1)+'</td><td class="name-cell"><div class="name-cell-wrap"><span>'+esc(p.name)+'</span>'+(edit?'<button type="button" class="edit-row" data-edit="'+p.id+'" title="تعديل الاسم والسعر والقسم" aria-label="تعديل الصنف">✎ تعديل</button>':'')+'</div></td><td class="price-old">'+fmt(priceOld(p),0)+'</td><td class="price-new">'+fmt(priceNew(p),0)+'</td><td class="price-usd">$ '+fmt(priceUsd(p),3)+'</td></tr>';
+ const meta=[p.brand,p.origin].filter(Boolean).join(' · ');
+ return '<tr><td>'+(i+1)+'</td><td class="name-cell"><div class="name-cell-wrap"><span>'+esc(p.name)+(meta?'<small class="product-meta-line">'+esc(meta)+'</small>':'')+'</span>'+(edit?'<button type="button" class="edit-row" data-edit="'+p.id+'" title="تعديل الاسم والسعر والبيانات" aria-label="تعديل الصنف">✎ تعديل</button>':'')+'</div></td><td class="price-old">'+fmt(priceOld(p),0)+'</td><td class="price-new">'+fmt(priceNew(p),0)+'</td><td class="price-usd">$ '+fmt(priceUsd(p),3)+'</td></tr>';
 }
 function renderTable(){
  const list=filtered();
@@ -174,6 +175,13 @@ function openProduct(p){
  $('productName').value=p?.name||'';
  $('productPrice').value=p?.priceNew??p?.priceOld??'';
  $('productCategory').value=p?.category||categories[0];
+ $('productBarcode').value=p?.barcode||'';
+ $('productBrand').value=p?.brand||'';
+ $('productDescription').value=p?.description||'';
+ $('productOrigin').value=p?.origin||'';
+ $('productLot').value=p?.lot||'';
+ $('productProductionDate').value=p?.productionDate||'';
+ $('productExpiryDate').value=p?.expiryDate||'';
  updatePreview();openDialog('productDialog');
 }
 function updatePreview(){
@@ -184,9 +192,10 @@ function saveProduct(e){
  if(e.submitter?.value==='cancel'){e.preventDefault();dismissDialog('productDialog');return;}
  e.preventDefault();
  const id=Number($('productId').value),name=$('productName').value.trim(),price=Number($('productPrice').value),category=$('productCategory').value;
+ const metadata={barcode:$('productBarcode').value.trim(),brand:$('productBrand').value.trim(),description:$('productDescription').value.trim(),origin:$('productOrigin').value.trim(),lot:$('productLot').value.trim(),productionDate:$('productProductionDate').value,expiryDate:$('productExpiryDate').value};
  if(!name||!Number.isFinite(price)||price<0){toast('تحقق من اسم الصنف والسعر');return;}
- if(id){const p=products.find(x=>x.id===id);if(p){p.name=name;p.priceNew=price;p.category=category;}}
- else products.push({id:Date.now(),name,priceNew:price,category,source:'مضاف يدوياً',custom:true});
+ if(id){const p=products.find(x=>x.id===id);if(p){p.name=name;p.priceNew=price;p.category=category;Object.assign(p,metadata);}}
+ else products.push({id:Date.now(),name,priceNew:price,category,source:'مضاف يدوياً',custom:true,...metadata});
  save();dismissDialog('productDialog');renderTable();renderHome();renderCategories();renderStats();toast(id?'تم تعديل الصنف':'تمت إضافة الصنف');
 }
 function saveRate(v,source='manual'){
