@@ -4,7 +4,7 @@ const STORAGE_SETTINGS='markaz_sharaf_settings_v1';
 const ARABIC_LETTERS=['ا','ب','ت','ث','ج','ح','خ','د','ذ','ر','ز','س','ش','ص','ض','ط','ظ','ع','غ','ف','ق','ك','ل','م','ن','ه','و','ي'];
 let originalProducts=[],products=[],categories=['دخان','معسل','فحم','إكسسوارات'];
 let settings={rate:DEFAULT_RATE,rateDate:'27-12-2026',rateLabel:'سعر قابل للتعديل',theme:'dark'};
-let activeLetter='all',wired=false,currentView='home',dialogStack=[];
+let activeLetter='all',wired=false,currentView='home',dialogStack=[],lastHomeBack=0;
 const $=id=>document.getElementById(id);
 const fmt=(n,d=2)=>new Intl.NumberFormat('en-US',{minimumFractionDigits:d,maximumFractionDigits:d}).format(Number(n)||0);
 // Product source prices are stored in the new Syrian pound.
@@ -36,6 +36,7 @@ async function load(){
  }catch(e){console.error(e);toast('تعذر تحميل قائمة الأسعار');}
 }
 function init(){
+ if(!history.state?.markazRoot){history.replaceState({markazRoot:true,markazView:'home'},'', '#home');history.pushState({markazRoot:true,markazView:'home'},'', '#home');}
  document.body.classList.toggle('light',settings.theme==='light');
  $('rateValue').textContent=fmt(settings.rate);
  $('settingsRate').value=settings.rate;
@@ -150,7 +151,13 @@ window.addEventListener('popstate',()=>{
  const top=dialogStack[dialogStack.length-1];
  if(top){const d=$(top);if(d?.open)d.close();dialogStack.pop();return;}
  const v=history.state?.markazView||'home';
- if(v!==currentView)paintView(v);
+ if(v!==currentView){paintView(v);return;}
+ if(v==='home'){
+  const now=Date.now();
+  if(now-lastHomeBack<1800){lastHomeBack=0;toast('جارٍ الخروج من مركز شرف…');return;}
+  lastHomeBack=now;toast('اضغط رجوع مرة أخرى للخروج');
+  history.pushState({markazRoot:true,markazView:'home'},'', '#home');
+ }
 });
 function goPrices(focus=false){
  switchView('prices');
@@ -244,13 +251,31 @@ function parsePriceToken(s){
  const n=Number(v);return Number.isFinite(n)&&n>0?n:null;
 }
 function cleanImportedName(s){return String(s||'').replace(/[|؛،,:؛]/g,' ').replace(/\s+/g,' ').trim().replace(/^[#\-–—]+|[#\-–—]+$/g,'');}
+function editDistance(a,b){
+ const x=normalizeArabic(a).toLowerCase().replace(/\s+/g,''),y=normalizeArabic(b).toLowerCase().replace(/\s+/g,'');
+ const prev=Array.from({length:y.length+1},(_,i)=>i);
+ for(let i=1;i<=x.length;i++){let diagonal=prev[0];prev[0]=i;for(let j=1;j<=y.length;j++){const old=prev[j];prev[j]=Math.min(prev[j]+1,prev[j-1]+1,diagonal+(x[i-1]===y[j-1]?0:1));diagonal=old;}}
+ return prev[y.length];
+}
+function similarity(a,b){
+ const x=normalizeArabic(a).toLowerCase().replace(/\s+/g,''),y=normalizeArabic(b).toLowerCase().replace(/\s+/g,'');
+ if(!x||!y)return 0;if(x===y)return 1;
+ return Math.max(0,1-editDistance(x,y)/Math.max(x.length,y.length));
+}
+function findProductMatches(name){
+ const exact=products.find(p=>normalizeArabic(p.name).toLowerCase()===normalizeArabic(name).toLowerCase());
+ if(exact)return {exact,similar:[]};
+ const similar=products.map(product=>({product,score:similarity(name,product.name)})).filter(x=>x.score>=.68).sort((a,b)=>b.score-a.score).slice(0,3);
+ return {exact:null,similar};
+}
 function addImported(name,price){
  name=cleanImportedName(name);price=Number(price);
  if(name.length<2||!Number.isFinite(price)||price<=0)return;
  const key=normalizeArabic(name).toLowerCase();
- if(importedRows.some(x=>normalizeArabic(x.name).toLowerCase()===key))return;
- const match=products.find(p=>normalizeArabic(p.name).toLowerCase()===key);
- importedRows.push({name,price,checked:true,matchId:match?.id||null});
+ const duplicate=importedRows.find(x=>normalizeArabic(x.name).toLowerCase()===key);
+ if(duplicate){duplicate.price=price;return;}
+ const found=findProductMatches(name);
+ importedRows.push({name,price,checked:true,matchId:found.exact?.id||null,similar:found.similar});
 }
 function parseTextRows(text){
  importedRows=[];
@@ -292,10 +317,14 @@ function parseOcrWords(data){
 }
 function renderImportRows(){
  $('importRows').innerHTML=importedRows.map((r,i)=>{
-  const status=r.matchId?'سيتم تحديث السعر':'صنف جديد';
-  return '<tr><td><input type="checkbox" data-import-check="'+i+'" '+(r.checked?'checked':'')+'></td><td><input class="import-name" data-import-name="'+i+'" value="'+esc(r.name)+'"></td><td><input class="import-price" data-import-price="'+i+'" type="number" min="0.01" step="0.01" value="'+esc(r.price)+'"></td><td>'+status+'</td></tr>';
+  const exact=r.matchId?products.find(p=>p.id===r.matchId):null;
+  const near=(r.similar||[]).filter(x=>x.score>=.68);
+  const comparison=exact?'<b>مطابق:</b> '+esc(exact.name)+' · الحالي '+fmt(priceNew(exact),0):near.length?'<b>أسماء قريبة للمراجعة:</b> '+near.map(x=>esc(x.product.name)+' ('+Math.round(x.score*100)+'٪ · '+fmt(priceNew(x.product),0)+')').join('، '):'لا يوجد تطابق — صنف جديد';
+  const status=exact?'مطابقة تامة — تحديث السعر':near.length?'تشابه محتمل — راجع الاسم قبل الاعتماد':'صنف جديد';
+  return '<tr class="'+(near.length&&!exact?'similar-import':'')+'"><td><input type="checkbox" data-import-check="'+i+'" '+(r.checked?'checked':'')+'></td><td><input class="import-name" data-import-name="'+i+'" value="'+esc(r.name)+'"><small class="import-comparison">'+comparison+'</small></td><td><input class="import-price" data-import-price="'+i+'" type="number" min="0.01" step="0.01" value="'+esc(r.price)+'"></td><td>'+status+'</td></tr>';
  }).join('');
- $('importStatus').textContent='تم استخراج '+importedRows.length+' صنفاً. راجع النتائج وعدّل أي اسم أو سعر قبل التطبيق.';
+ const exactCount=importedRows.filter(r=>r.matchId).length,similarCount=importedRows.filter(r=>!r.matchId&&(r.similar||[]).length).length;
+ $('importStatus').textContent='استخرجنا '+importedRows.length+' صنفاً: '+exactCount+' مطابقاً و'+similarCount+' اسماً متشابهاً يحتاج مراجعتك. لن ندمج المتشابه تلقائياً.';
 }
 async function startImageImport(file){
  openDialog('importDialog');$('importStatus').textContent='جارٍ قراءة الصورة واستخراج النص العربي…';$('importRows').innerHTML='';
