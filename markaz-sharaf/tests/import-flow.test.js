@@ -16,7 +16,7 @@ function makeContext(rows, initialProducts) {
     saves: 0,
     messages: []
   };
-  const canonical = value => String(value || '').normalize('NFD')
+  const canonical = value => String(value || '').replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/[۰-۹]/g, d => '۰۱۲۳۴۵۶۷۸۹'.indexOf(d)).normalize('NFD')
     .replace(/[\u064B-\u065F\u0670\u0640]/g, '')
     .replace(/[أإآٱ]/g, 'ا').replace(/ى/g, 'ي')
     .replace(/[^0-9a-z\u0600-\u06FF]+/g, ' ').replace(/\s+/g, ' ').trim();
@@ -96,6 +96,18 @@ test('a single selected similar match updates the chosen product and preserves o
   assert.equal(ctx.products[0].priceNew, 15);
   assert.deepEqual(Array.from(ctx.importedRows, row => row.name), ['فحم سريع']);
   assert.equal(ctx.dismissals, 0);
+});
+
+
+test('Arabic-Indic digits in OCR names normalize and exact matches update the existing item', () => {
+  const ctx = makeContext([
+    { name: 'مزايا ١٧٤٠ بولو', price: 1740, checked: true, matchId: null, selectedMatchId: '', similar: [] }
+  ], [
+    { id: 7, name: 'مزايا 1740 بولو', priceNew: 1600, category: 'دخان' }
+  ]);
+  ctx.applyImported('exact');
+  assert.equal(ctx.products[0].priceNew, 1740);
+  assert.equal(ctx.products.length, 1, 'numeric-format differences must not create duplicate products');
 });
 
 test('normal OCR uses a single recognize call; second pass exists only as a conditional fallback', () => {
