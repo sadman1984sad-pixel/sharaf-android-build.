@@ -32,7 +32,7 @@
     return Number.isFinite(n)&&n>0?n:null;
   }
   function normalizeWord(value){
-    return String(value||"").normalize("NFD").replace(/[\u064B-\u065F\u0670\u0640]/g,"")
+    return String(value||"").replace(/[٠-٩]/g,d=>"٠١٢٣٤٥٦٧٨٩".indexOf(d)).replace(/[۰-۹]/g,d=>"۰۱۲۳۴۵۶۷۸۹".indexOf(d)).normalize("NFD").replace(/[\u064B-\u065F\u0670\u0640]/g,"")
       .replace(/[أإآٱ]/g,"ا").replace(/ى/g,"ي")
       .replace(/[^0-9A-Za-z\u0600-\u06FF]/g,"").toLowerCase();
   }
