@@ -45,11 +45,7 @@ jobs:
           node --check www/ocr-table-parser.js
           node --check www/barcode-utils.js
           npm run test:ocr
-      - name: Validate OCR parser syntax and tests
-        working-directory: markaz-sharaf
-        run: |
-          node --check www/ocr-table-parser.js
-          npm run test:ocr
+          npm run test:import
       - name: Generate Android project
         working-directory: markaz-sharaf
         run: npx cap add android
@@ -83,7 +79,7 @@ jobs:
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: markaz-sharaf-v0.2.7-debug-apk
+          name: markaz-sharaf-v0.2.8-import-fix-debug-apk
           path: markaz-sharaf/android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 14

@@ -340,6 +340,14 @@ function captureImportInputs(){
  document.querySelectorAll('[data-import-price]').forEach(el=>{const i=Number(el.dataset.importPrice);if(importedRows[i])importedRows[i].price=Number(el.value);});
  document.querySelectorAll('[data-import-check]').forEach(el=>{const i=Number(el.dataset.importCheck);if(importedRows[i])importedRows[i].checked=el.checked;});
  document.querySelectorAll('[data-import-match]').forEach(el=>{const i=Number(el.dataset.importMatch);if(importedRows[i])importedRows[i].selectedMatchId=el.value;});
+ importedRows.forEach(r=>{
+  const found=findProductMatches(r.name);
+  r.matchId=found.exact?.id||null;
+  r.similar=found.similar;
+  const selected=String(r.selectedMatchId||'');
+  const selectedExists=selected&&selected!=='new_confirmed'&&(String(found.exact?.id||'')===selected||found.similar.some(x=>String(x.product.id)===selected));
+  if(selected&&!selectedExists&&selected!=='new_confirmed')r.selectedMatchId=found.exact?String(found.exact.id):'';
+ });
 }
 function renderImportRows(){
  const exactCount=importedRows.filter(r=>r.matchId).length;
@@ -371,13 +379,14 @@ function applyImported(mode='all',rowIndex=null){
  const remaining=[];
  importedRows.forEach((r,i)=>{
   const exactOnly=mode==='exact',single=mode==='single'&&i===rowIndex,bulk=mode==='all'||mode==='new';
-  if(exactOnly&&!r.matchId){remaining.push(r);return;}
   if(mode==='single'&&!single){remaining.push(r);return;}
   if(!bulk&&!exactOnly&&!single){remaining.push(r);return;}
   if(!r.checked||!r.name||!Number.isFinite(r.price)||r.price<=0){skipped++;remaining.push(r);return;}
   const found=findProductMatches(r.name),selected=String(r.selectedMatchId||'');
+  if(exactOnly&&!found.exact){remaining.push(r);return;}
   const selectedProduct=selected&&selected!=='new_confirmed'?products.find(p=>String(p.id)===selected):null;
-  const match=selectedProduct||(!selected?found.exact:null);
+  const selectionIsValid=selectedProduct&&(String(found.exact?.id||'')===selected||found.similar.some(x=>String(x.product.id)===selected));
+  const match=exactOnly?found.exact:(selectionIsValid?selectedProduct:(!selected?found.exact:null));
   if(match){
    if(mode==='new'){skipped++;remaining.push(r);return;}
    match.priceNew=r.price;updated++;return;
@@ -407,23 +416,22 @@ async function imageVariants(file){
  const gray=document.createElement('canvas');gray.width=width;gray.height=height;
  const ctx=gray.getContext('2d',{willReadFrequently:true});
  ctx.filter='grayscale(1) contrast(1.35)';ctx.drawImage(image,0,0,width,height);ctx.filter='none';
+ release();
+ return {gray,width,height};
+}
+function makeBinaryVariant(gray){
+ const width=gray.width,height=gray.height,ctx=gray.getContext('2d',{willReadFrequently:true});
  const binary=document.createElement('canvas');binary.width=width;binary.height=height;
  const bctx=binary.getContext('2d',{willReadFrequently:true});
  const pixels=ctx.getImageData(0,0,width,height),hist=new Array(256).fill(0),grayValues=new Uint8Array(width*height);
- for(let i=0,p=0;i<pixels.data.length;i+=4,p++){
-  const v=Math.round(.299*pixels.data[i]+.587*pixels.data[i+1]+.114*pixels.data[i+2]);grayValues[p]=v;hist[v]++;
- }
+ for(let i=0,p=0;i<pixels.data.length;i+=4,p++){const v=Math.round(.299*pixels.data[i]+.587*pixels.data[i+1]+.114*pixels.data[i+2]);grayValues[p]=v;hist[v]++;}
  const total=grayValues.length;let sum=0;for(let i=0;i<256;i++)sum+=i*hist[i];
  let sumB=0,wB=0,best=-1,threshold=165;
- for(let i=0;i<256;i++){
-  wB+=hist[i];if(!wB)continue;const wF=total-wB;if(!wF)break;
-  sumB+=i*hist[i];const mB=sumB/wB,mF=(sum-sumB)/wF;
-  const between=wB*wF*(mB-mF)*(mB-mF);if(between>best){best=between;threshold=i;}
- }
+ for(let i=0;i<256;i++){wB+=hist[i];if(!wB)continue;const wF=total-wB;if(!wF)break;sumB+=i*hist[i];const mB=sumB/wB,mF=(sum-sumB)/wF;const between=wB*wF*(mB-mF)*(mB-mF);if(between>best){best=between;threshold=i;}}
  const out=bctx.createImageData(width,height);
  for(let p=0;p<grayValues.length;p++){const v=grayValues[p]<threshold?0:255,i=p*4;out.data[i]=v;out.data[i+1]=v;out.data[i+2]=v;out.data[i+3]=255;}
- bctx.putImageData(out,0,0);release();
- return {gray,binary,width,height};
+ bctx.putImageData(out,0,0);
+ return binary;
 }
 function ocrQuality(result){
  const rows=result.rows||[];
@@ -439,19 +447,18 @@ async function makeOcrWorker(){
   if(m.status==='recognizing text')$('importStatus').textContent='تحليل الصورة: '+Math.round((m.progress||0)*100)+'٪';
  }});
 }
-async function recognizeCanvas(worker,canvas,sourceImage){
+async function recognizeCanvas(worker,canvas,sourceImage,pageMode){
  const T=window.Tesseract;
- const passes=[];
- const modes=[T.PSM?.SINGLE_BLOCK||6,T.PSM?.SPARSE_TEXT||11];
- for(let i=0;i<modes.length;i++){
-  await worker.setParameters({tessedit_pageseg_mode:modes[i],preserve_interword_spaces:'1',user_defined_dpi:'300'});
-  const result=await worker.recognize(canvas);
-  const parsed=window.MarkazOcrParser.extract(result.data,canvas.width);
-  passes.push({parsed,mode:modes[i],rawText:result.data.text||''});
- }
- passes.sort((a,b)=>ocrQuality(b.parsed)-ocrQuality(a.parsed));
- const best=passes[0]||{parsed:{rows:[]},rawText:''};
- return {...best.parsed,rawText:best.rawText,mode:best.mode,sourceImage};
+ const mode=pageMode??T.PSM?.SINGLE_BLOCK??6;
+ await worker.setParameters({tessedit_pageseg_mode:mode,preserve_interword_spaces:'1',user_defined_dpi:'300'});
+ const result=await worker.recognize(canvas);
+ const parsed=window.MarkazOcrParser.extract(result.data,canvas.width);
+ return {...parsed,rawText:result.data.text||'',mode,sourceImage};
+}
+function shouldRetryOcr(result){
+ const rows=result.rows||[];
+ const confidence=Number(result.stats?.averageConfidence)||0;
+ return rows.length===0||rows.length===1||confidence<55;
 }
 async function startImageImport(files){
  const selected=Array.from(files||[]).filter(file=>file&&file.type.startsWith('image/'));
@@ -464,9 +471,12 @@ async function startImageImport(files){
   for(let i=0;i<selected.length;i++){
    $('importStatus').textContent='تجهيز الصورة '+(i+1)+' من '+selected.length+'…';
    const variants=await imageVariants(selected[i]);
-   const first=await recognizeCanvas(worker,variants.gray,selected[i].name);
-   const second=await recognizeCanvas(worker,variants.binary,selected[i].name);
-   const best=ocrQuality(second)>ocrQuality(first)?second:first;
+   let best=await recognizeCanvas(worker,variants.gray,selected[i].name,window.Tesseract.PSM?.SINGLE_BLOCK||6);
+   if(shouldRetryOcr(best)){
+    $('importStatus').textContent='الصورة '+(i+1)+': القراءة الأولية غير كافية؛ جارٍ تحسين الجزء المقروء فقط…';
+    const retry=await recognizeCanvas(worker,makeBinaryVariant(variants.gray),selected[i].name,window.Tesseract.PSM?.SPARSE_TEXT||11);
+    if(ocrQuality(retry)>ocrQuality(best))best=retry;
+   }
    best.rows.forEach(row=>collected.push({...row,sourceImage:selected[i].name}));
    $('importStatus').textContent='تم تحليل '+(i+1)+' من '+selected.length+' صور…';
   }
@@ -542,30 +552,6 @@ async function startDocumentImport(file){
   throw new Error('unsupported');
  }catch(e){console.error(e);$('importStatus').textContent='تعذر قراءة هذا المستند. جرّب صورة أو PDF أو Excel أو CSV.';}
  finally{if(worker)try{await worker.terminate();}catch(e){console.warn(e);}}
-}
-function applyImported(onlyNew=false){
- document.querySelectorAll('[data-import-name]').forEach(el=>{const i=Number(el.dataset.importName);if(importedRows[i])importedRows[i].name=el.value.trim();});
- document.querySelectorAll('[data-import-price]').forEach(el=>{const i=Number(el.dataset.importPrice);if(importedRows[i])importedRows[i].price=Number(el.value);});
- document.querySelectorAll('[data-import-check]').forEach(el=>{const i=Number(el.dataset.importCheck);if(importedRows[i])importedRows[i].checked=el.checked;});
- document.querySelectorAll('[data-import-match]').forEach(el=>{const i=Number(el.dataset.importMatch);if(importedRows[i])importedRows[i].selectedMatchId=el.value;});
- let updated=0,added=0,skipped=0;
- for(const r of importedRows){
-  if(!r.checked||!r.name||!Number.isFinite(r.price)||r.price<=0){skipped++;continue;}
-  const found=findProductMatches(r.name);
-  const selected=String(r.selectedMatchId||'');
-  const exact=found.exact;
-  const match=selected&&selected!=='new_confirmed'?products.find(p=>String(p.id)===selected):(!selected?exact:null);
-  if(match){
-   if(!onlyNew){match.priceNew=r.price;updated++;}else skipped++;
-   continue;
-  }
-  if(found.similar.length&&selected!=='new_confirmed'&&!onlyNew){skipped++;continue;}
-  if(found.similar.length&&onlyNew&&selected!=='new_confirmed'){skipped++;continue;}
-  products.push({id:Date.now()+added,name:r.name,priceNew:r.price,category:categoryOf(r.name),source:'مستورد من '+(r.sourceImage?'صورة':'مستند'),custom:true});added++;
- }
- if(!updated&&!added){toast('لم يتم تطبيق أي تغيير؛ راجع اختيارات المطابقة');return;}
- save();renderTable();renderHome();renderCategories();renderStats();dismissDialog('importDialog');
- toast('تم تحديث '+updated+' وإضافة '+added+' صنفاً'+(skipped?' · تم تجاوز '+skipped+' للمراجعة':''));
 }
 async function exportExcel(){
  try{

@@ -1,0 +1,109 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+
+const appSource = fs.readFileSync(path.join(__dirname, '../www/app.js'), 'utf8');
+const applyMatch = appSource.match(/function applyImported\(mode='all',rowIndex=null\)\{[\s\S]*?\n\}/);
+assert.ok(applyMatch, 'the import application handler must exist exactly once');
+
+function makeContext(rows, initialProducts) {
+  const state = {
+    importedRows: structuredClone(rows),
+    products: structuredClone(initialProducts),
+    dismissals: 0,
+    saves: 0,
+    messages: []
+  };
+  const canonical = value => String(value || '').normalize('NFD')
+    .replace(/[\u064B-\u065F\u0670\u0640]/g, '')
+    .replace(/[أإآٱ]/g, 'ا').replace(/ى/g, 'ي')
+    .replace(/[^0-9a-z\u0600-\u06FF]+/g, ' ').replace(/\s+/g, ' ').trim();
+  const sandbox = {
+    ...state,
+    captureImportInputs() {},
+    findProductMatches(name) {
+      const key = canonical(name);
+      const exact = sandbox.products.find(p => canonical(p.name) === key) || null;
+      if (exact) return { exact, similar: [] };
+      if (key === canonical('شاي كرك')) {
+        const product = sandbox.products.find(p => p.id === 2);
+        return { exact: null, similar: product ? [{ product, score: 0.82 }] : [] };
+      }
+      return { exact: null, similar: [] };
+    },
+    categoryOf: () => 'دخان',
+    toast: message => sandbox.messages.push(message),
+    save: () => { sandbox.saves++; },
+    renderTable() {},
+    renderHome() {},
+    renderCategories() {},
+    renderStats() {},
+    renderImportRows() {},
+    dismissDialog() { sandbox.dismissals++; }
+  };
+  vm.runInNewContext(applyMatch[0], sandbox);
+  return sandbox;
+}
+
+test('exact matches update existing prices and keep unmatched rows in review', () => {
+  const ctx = makeContext([
+    { name: 'معسل التفاحتين', price: 42, checked: true, matchId: 1, selectedMatchId: '1', similar: [] },
+    { name: 'فحم سريع', price: 18, checked: true, matchId: null, selectedMatchId: '', similar: [] }
+  ], [
+    { id: 1, name: 'معسل التفاحتين', priceNew: 25, category: 'معسل' }
+  ]);
+
+  ctx.applyImported('exact');
+
+  assert.equal(ctx.products[0].priceNew, 42);
+  assert.equal(ctx.products.length, 1, 'an exact match must not create a duplicate');
+  assert.deepEqual(Array.from(ctx.importedRows, row => row.name), ['فحم سريع']);
+  assert.equal(ctx.dismissals, 0, 'review dialog must remain open while rows remain');
+  assert.equal(ctx.saves, 1);
+});
+
+test('apply all updates exact matches, adds new rows and leaves ambiguous matches untouched', () => {
+  const ctx = makeContext([
+    { name: 'معسل التفاحتين', price: 44, checked: true, matchId: 1, selectedMatchId: '1', similar: [] },
+    { name: 'فحم سريع', price: 19, checked: true, matchId: null, selectedMatchId: '', similar: [] },
+    { name: 'شاي كرك', price: 13, checked: true, matchId: null, selectedMatchId: '', similar: [] }
+  ], [
+    { id: 1, name: 'معسل التفاحتين', priceNew: 25, category: 'معسل' },
+    { id: 2, name: 'شاي كرك الأصلي', priceNew: 10, category: 'دخان' }
+  ]);
+
+  ctx.applyImported('all');
+
+  assert.equal(ctx.products[0].priceNew, 44);
+  assert.ok(ctx.products.some(p => p.name === 'فحم سريع' && p.priceNew === 19));
+  assert.ok(ctx.importedRows.some(r => r.name === 'شاي كرك'), 'similar item stays for manual matching');
+  assert.equal(ctx.products.filter(p => p.name === 'شاي كرك').length, 0);
+  assert.equal(ctx.dismissals, 0);
+});
+
+test('a single selected similar match updates the chosen product and preserves other rows', () => {
+  const ctx = makeContext([
+    { name: 'شاي كرك', price: 15, checked: true, matchId: null, selectedMatchId: '2', similar: [] },
+    { name: 'فحم سريع', price: 20, checked: true, matchId: null, selectedMatchId: '', similar: [] }
+  ], [
+    { id: 2, name: 'شاي كرك الأصلي', priceNew: 10, category: 'دخان' }
+  ]);
+
+  ctx.applyImported('single', 0);
+
+  assert.equal(ctx.products[0].priceNew, 15);
+  assert.deepEqual(Array.from(ctx.importedRows, row => row.name), ['فحم سريع']);
+  assert.equal(ctx.dismissals, 0);
+});
+
+test('normal OCR uses a single recognize call; second pass exists only as a conditional fallback', () => {
+  const recognize = appSource.match(/async function recognizeCanvas\([\s\S]*?\n\}/);
+  assert.ok(recognize);
+  assert.equal((recognize[0].match(/worker\.recognize\(/g) || []).length, 1);
+  assert.match(appSource, /if\(shouldRetryOcr\(best\)\)/);
+  assert.doesNotMatch(appSource, /recognizeCanvas\(worker,variants\.binary/);
+  assert.equal((appSource.match(/function applyImported\(/g) || []).length, 1,
+    'a legacy duplicate handler must not override the staged review handler');
+});

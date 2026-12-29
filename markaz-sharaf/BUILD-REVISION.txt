@@ -1,10 +1,9 @@
-Markaz Sharaf 0.2.3
-- Android/back-button navigation and dialog cancel/close fixes.
-- Live market and Central Bank USD rates with manual market-rate override.
-- Visible per-product edit button for name, price and category.
-Final validation: explicit cancel controls bypass required-field validation.
-Final app tree includes immediate main-card rate metadata refresh after fetching official and market rates.
+Markaz Sharaf 0.2.8 — Image Import Review & OCR Performance Fix
 
-- Import product prices from images using Arabic OCR with a review/edit screen before applying.
-- Import CSV, TSV, TXT, JSON, XLSX and text-based PDF price lists.
-- Export XLSX/Excel, PDF, JSON backup; save and share/send the current price list.
+- Removed the legacy duplicate import handler that overrode the staged review workflow.
+- Exact-name matches now update existing product prices without creating duplicates.
+- The import review dialog remains open while unmatched, similar, unchecked or low-confidence rows remain.
+- Name edits refresh exact/similar match candidates before applying changes.
+- Image OCR now performs one primary recognition pass; binarized sparse-text OCR is attempted only when the first result is empty, a single row, or low-confidence.
+- Added regression tests for exact price updates, preserving review rows, adding new rows, manual similar-match selection and single-pass OCR.
+- Android APK artifact version: 0.2.8.
