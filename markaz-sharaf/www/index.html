@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#090a0d">
+<meta name="description" content="مركز شرف - إدارة منتجات الدخان وقوائم الأسعار">
+<title>مركز شرف | إدارة منتجات الدخان</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="assets/brand-emblem.webp" type="image/webp">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div class="ambient ambient-one"></div><div class="ambient ambient-two"></div>
+<div class="app-shell">
+<header class="topbar">
+  <button class="header-icon" id="menuBtn" aria-label="الرئيسية" title="الرئيسية"><svg viewBox="0 0 24 24"><path d="M3 10.8 12 3l9 7.8M5.5 9.2V21h13V9.2M9.5 21v-7h5v7"/></svg></button>
+  <div class="brand-lockup">
+    <img src="assets/brand-emblem.webp" alt="شعار مركز شرف" class="brand-mark">
+    <div class="brand-copy"><div class="brand-name">مركز شرف <span class="brand-pipe">◈</span></div><div class="brand-sub">إدارة منتجات الدخان وقوائم الأسعار</div></div>
+  </div>
+  <button class="header-icon" id="topSearchBtn" aria-label="بحث"><svg viewBox="0 0 24 24"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 5 5"/></svg></button>
+</header>
+
+<main>
+<section class="rate-card">
+  <div class="rate-coin"><svg viewBox="0 0 48 48"><ellipse cx="24" cy="12" rx="14" ry="6"/><path d="M10 12v7c0 3.3 6.3 6 14 6s14-2.7 14-6v-7M10 19v7c0 3.3 6.3 6 14 6s14-2.7 14-6v-7M10 26v7c0 3.3 6.3 6 14 6s14-2.7 14-6v-7"/><path d="M24 8v25m-5-17h7a3 3 0 0 1 0 6h-5a3 3 0 0 0 0 6h7"/></svg></div>
+  <div class="rate-main"><div class="rate-title">سعر الدولار</div><div class="rate-numbers"><strong>$ 1</strong><span class="rate-divider">|</span><strong id="rateValue">141.50</strong><span>ل.ج</span></div><div class="rate-meta" id="rateMeta">آخر تحديث: يدوي · سوق دمشق</div></div>
+  <button class="rate-refresh" id="rateEditBtn" aria-label="تحديث سعر الدولار" title="تعديل سعر الدولار"><svg viewBox="0 0 24 24"><path d="M20 7v5h-5M4 17v-5h5"/><path d="M5.7 9A7 7 0 0 1 18 6.5L20 12M4 12l2 5.5A7 7 0 0 0 18.3 15"/></svg></button>
+</section>
+
+<nav class="main-tabs" aria-label="التنقل الرئيسي">
+  <button class="main-tab active" data-view="home"><svg viewBox="0 0 24 24"><path d="m3 10 9-7 9 7v10.5a.5.5 0 0 1-.5.5H14v-7h-4v7H3.5a.5.5 0 0 1-.5-.5Z"/></svg><span>الرئيسية</span></button>
+  <button class="main-tab" data-view="prices"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M8 4v16M14 9v11"/></svg><span>الأسعار</span></button>
+  <button class="main-tab" data-view="categories"><svg viewBox="0 0 24 24"><path d="m12 2 9 5-9 5-9-5 9-5Z M3 12l9 5 9-5M3 17l9 5 9-5"/></svg><span>الأقسام</span></button>
+  <button class="main-tab" data-view="stats"><svg viewBox="0 0 24 24"><path d="M4 20V11M10 20V4M16 20v-7M22 20V8"/></svg><span>الإحصائيات</span></button>
+</nav>
+
+<section id="view-home" class="view active">
+  <div class="home-title-row"><div><div class="eyebrow">أهلاً بك في</div><h1>مركز شرف</h1><p>كل قوائمك وأسعارك في مكان واحد</p></div><div class="home-badge"><span class="gold-dot"></span> دفتر الأسعار الذكي</div></div>
+  <div class="quick-grid">
+    <button class="quick-card" id="homePricesBtn"><span class="quick-icon gold"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M8 3v18M13 9v12M18 9v12"/></svg></span><b>دفتر الأسعار</b><small>تصفح وتعديل الأصناف</small></button>
+    <button class="quick-card" id="homeScanBtn"><span class="quick-icon teal"><svg viewBox="0 0 24 24"><path d="M4 7V4h4M16 4h4v3M20 17v3h-4M8 20H4v-3M4 12h16M9 9h6v6H9z"/></svg></span><b>تصوير قائمة</b><small>إرفاق قائمة جديدة</small></button>
+    <button class="quick-card" id="homeBarcodeBtn"><span class="quick-icon gold"><svg viewBox="0 0 24 24"><path d="M3 5v14M6 5v14M9 5v14M13 5v14M16 5v14M18 5v14M21 5v14"/></svg></span><b>قارئ الباركود</b><small>تعرف وإضافة منتج</small></button>
+    <button class="quick-card" id="homeAddBtn"><span class="quick-icon gold"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></span><b>إضافة صنف</b><small>أضف منتجاً جديداً</small></button>
+    <button class="quick-card" id="homeCategoryBtn"><span class="quick-icon teal"><svg viewBox="0 0 24 24"><path d="M4 5h16M4 12h16M4 19h16"/><circle cx="8" cy="5" r="2"/><circle cx="15" cy="12" r="2"/><circle cx="10" cy="19" r="2"/></svg></span><b>الأقسام والأنواع</b><small>إدارة التصنيفات</small></button>
+    <button class="quick-card" id="homeStatsBtn"><span class="quick-icon gold"><svg viewBox="0 0 24 24"><path d="M4 20V11M10 20V4M16 20v-7M22 20V8"/></svg></span><b>إحصائيات وأرباح</b><small>نظرة على المنتجات</small></button>
+    <button class="quick-card" id="homeFilterBtn"><span class="quick-icon teal"><svg viewBox="0 0 24 24"><path d="M3 5h18l-7 8v6l-4-2v-4Z"/></svg></span><b>فرز وتصفية</b><small>اعثر على أي صنف</small></button>
+    <button class="quick-card" id="homeUsdBtn"><span class="quick-icon gold"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M16 8.5c-1-2-6-2-7 0-1.2 2.2 6.3 2.1 6.3 5 0 2.6-5.8 3.3-7.4.8M12 5v14"/></svg></span><b>سعر الدولار</b><small>تحديث سعر الصرف</small></button>
+    <button class="quick-card" id="homeSettingsBtn"><span class="quick-icon teal"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="m19.4 15 .1.1 1.2 2-2.1 2.1-2-1.2-.2-.1-1.3.5-.6 2.3h-3l-.6-2.3-1.3-.5-2.1 1.3-2.1-2.1 1.3-2.1-.5-1.3L3.3 13v-3l2.3-.6.5-1.3-1.3-2.1 2.1-2.1L9 5.2l1.3-.5L11 2.4h3l.6 2.3 1.3.5 2.1-1.3 2.1 2.1-1.3 2.1.5 1.3 2.3.6v3l-2.3.6Z"/></svg></span><b>الإعدادات</b><small>النسخ والمظهر</small></button>
+  </div>
+  <div class="section-head"><div><h2>أحدث الأسعار</h2><p>لمحة سريعة عن قائمتك</p></div><button class="text-action" id="homeAllPricesBtn">عرض الكل <span>‹</span></button></div>
+  <div class="table-card home-table"><div class="table-caption"><span>قائمة منتجات الدخان</span><span class="scroll-hint">آخر الأصناف</span></div><div class="table-scroll"><table><thead><tr><th>#</th><th>اسم الصنف</th><th>قديم (ل.س)</th><th>جديد (ل.ج)</th><th>USD ($)</th></tr></thead><tbody id="homePreviewBody"></tbody></table></div></div>
+</section>
+
+<section id="view-prices" class="view">
+  <div class="section-heading"><div><div class="eyebrow">قوائم المنتجات</div><h1>قائمة منتجات الدخان</h1></div><span class="count-pill" id="countPill">188 صنفاً</span></div>
+  <div class="search-row"><label class="searchbox"><svg viewBox="0 0 24 24"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 5 5"/></svg><input id="searchInput" type="search" placeholder="ابحث عن صنف أو شركة..." autocomplete="off"></label><button class="outline-btn clear-btn" id="clearFiltersBtn">مسح</button></div>
+  
+  <div class="filter-row"><label class="select-wrap"><span>القسم</span><select id="categoryFilter"><option value="all">كل الأقسام</option></select><svg viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></label><label class="select-wrap"><span>الفرز</span><select id="sortSelect"><option value="source">ترتيب القائمة الأصلية</option><option value="name">الاسم أ–ي</option><option value="oldAsc">السعر القديم: الأقل</option><option value="oldDesc">السعر القديم: الأعلى</option><option value="newAsc">السعر الجديد: الأقل</option><option value="usdAsc">الدولار: الأقل</option><option value="usdDesc">الدولار: الأعلى</option></select><svg viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></label><button class="filter-btn" id="advancedBtn"><svg viewBox="0 0 24 24"><path d="M3 5h18l-7 8v6l-4-2v-4Z"/></svg> تصفية</button></div>
+  <div id="advancedFilters" class="advanced-filters hidden"><label>من السعر القديم<input id="minPrice" inputmode="decimal" type="number" placeholder="0"></label><label>إلى السعر القديم<input id="maxPrice" inputmode="decimal" type="number" placeholder="بدون حد"></label><label>مصدر القائمة<select id="sourceFilter"><option value="all">كل القوائم</option><option>قائمة 1 - يسار</option><option>قائمة 1 - يمين</option><option>قائمة 2 - يسار</option><option>قائمة 2 - يمين</option></select></label></div>
+  <div class="products-layout"><aside class="alphabet-panel"><div class="alphabet-title">اختر الحرف</div><div class="alphabet-filter" id="alphabetFilter" aria-label="تصفية حسب الحرف الأبجدي"></div></aside><div class="table-card"><div class="table-caption"><span>جدول الأسعار — العملات الثلاث</span><span class="scroll-hint">اسحب أفقياً لرؤية كل الأعمدة</span></div><div class="table-scroll"><table><thead><tr><th>#</th><th>اسم الصنف / تعديل</th><th>قديم (ل.س)</th><th>جديد (ل.ج)</th><th>USD ($)</th></tr></thead><tbody id="productsBody"></tbody></table></div><div class="empty-state hidden" id="emptyState">لا توجد أصناف مطابقة للبحث.</div></div></div>
+  <div class="action-row import-action-row"><button class="camera-btn" id="photoBtn">📷 جلب من صورة</button><button class="add-btn" id="documentImportBtn">📄 جلب من مستند</button></div>
+  <div class="action-row export-action-row"><button class="outline-btn" id="exportExcelBtn">⬇ Excel</button><button class="outline-btn" id="exportPdfBtn">⬇ PDF</button><button class="outline-btn" id="exportJsonQuickBtn">نسخ احتياطي</button><button class="outline-btn" id="sharePricesBtn">مشاركة / إرسال</button></div>
+  <div class="action-row"><button class="outline-btn" id="barcodePricesBtn">▥ قراءة باركود</button><button class="outline-btn" id="savePricesBtn">حفظ نسخة على الجهاز</button></div>
+  <div class="action-row"><button class="outline-btn" id="savePricesBtn">حفظ نسخة على الجهاز</button><button class="add-btn" id="addBtn"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg> إضافة صنف</button></div>
+  <p class="footnote">السعر المدخل بالليرة الجديدة. السعر القديم = السعر الجديد × 100. الدولار محسوب وفق سعر الصرف المسجل في الأعلى.</p>
+</section>
+
+<section id="view-categories" class="view"><div class="section-heading"><div><div class="eyebrow">تنظيم المنتجات</div><h1>الأقسام والأنواع</h1></div></div><div class="panel"><div class="panel-title">إدارة أقسام المنتجات</div><div class="inline-form"><input id="newCategoryInput" placeholder="اسم القسم الجديد"><button class="add-btn compact" id="addCategoryBtn"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg> إضافة قسم</button></div><div id="categoryChips" class="chips"></div></div><div class="panel"><div class="panel-title">إضافة نوع جديد</div><p class="muted">أضف صنفاً جديداً واربطه بأي قسم موجود.</p><button class="add-btn" id="categoryAddProduct">＋ إضافة صنف جديد</button></div></section>
+
+<section id="view-stats" class="view"><div class="section-heading"><div><div class="eyebrow">متابعة الأداء</div><h1>الإحصائيات</h1></div></div><div class="stats-grid"><div class="stat-card"><span>إجمالي الأصناف</span><strong id="statTotal">188</strong><small>صنف مسجل</small></div><div class="stat-card"><span>أقسام المنتجات</span><strong id="statCategories">4</strong><small>قسم متاح</small></div><div class="stat-card"><span>أعلى سعر قديم</span><strong id="statHigh">—</strong><small>ليرة قديمة</small></div><div class="stat-card"><span>أقل سعر قديم</span><strong id="statLow">—</strong><small>ليرة قديمة</small></div></div><div class="panel"><div class="panel-title">توزيع المنتجات</div><div id="categoryStats" class="bar-list"></div></div></section>
+
+<section id="view-settings" class="view"><div class="section-heading"><div><div class="eyebrow">تخصيص التطبيق</div><h1>الإعدادات</h1></div></div><div class="panel"><div class="panel-title">سعر صرف الدولار</div><p class="muted">يمكنك جلب سعر السوق وسعر مصرف سورية المركزي تلقائياً، أو إدخال سعر السوق يدوياً. تحديث الصرف يعيد حساب عمود الدولار فقط ولا يغيّر أسعار الأصناف.</p><label class="field-label">1 دولار = ليرة جديدة<input id="settingsRate" type="number" min="0.01" step="0.01" inputmode="decimal"></label><div class="button-line"><button class="add-btn" id="saveRateBtn">حفظ سعر الصرف</button><a class="source-link" href="https://sypnow.com/en/currency/usd" target="_blank" rel="noopener">فتح مصدر سعر السوق ↗</a></div><div class="muted tiny">المصدر التلقائي: جهات سورية — السعر الرسمي من نشرة المصرف المركزي وسعر السوق من الرصد المحلي.</div></div><div class="panel"><div class="panel-title">النسخ الاحتياطي ونقل البيانات</div><div class="button-line"><button class="outline-btn" id="exportBtn">تصدير نسخة JSON</button><button class="outline-btn" id="exportCsvBtn">تصدير Excel/CSV</button></div><div class="button-line"><button class="outline-btn" id="importBtn">استيراد نسخة</button><button class="outline-btn danger" id="resetBtn">استعادة قائمة الصور</button></div></div><div class="panel"><div class="panel-title">المظهر</div><div class="theme-options"><button class="theme-choice" id="darkModeBtn">☾ المظهر الداكن</button><button class="theme-choice" id="lightModeBtn">☼ المظهر الساطع</button></div></div><div class="panel about-panel"><img src="assets/brand-emblem.webp" alt="مركز شرف"><div><b>مركز شرف</b><p>دفتر الأسعار الذكي · نسخة 0.2.7</p></div></div></section>
+</main>
+<footer class="bottom-note"><span class="gold-dot"></span> مركز شرف <span>·</span> إدارة منتجات الدخان وقوائم الأسعار</footer>
+</div>
+
+<input id="photoInput" type="file" accept="image/*" capture="environment" hidden>
+<input id="photoGalleryInput" type="file" accept="image/*" multiple hidden>
+<input id="documentInput" type="file" accept=".csv,.tsv,.txt,.json,.xlsx,.xls,.pdf,application/pdf,text/csv,text/plain" hidden>
+<input id="backupInput" type="file" accept="application/json,.json" hidden>
+<input id="barcodeImageInput" type="file" accept="image/*" hidden>
+
+<dialog id="productDialog" class="app-dialog"><form method="dialog" id="productForm"><div class="dialog-head"><h2 id="productDialogTitle">إضافة صنف</h2><button type="button" class="close-btn" id="productCloseBtn" aria-label="إغلاق">×</button></div><input type="hidden" id="productId"><label>اسم الصنف<input id="productName" required maxlength="90" placeholder="اسم الصنف"></label><label>السعر بالليرة الجديدة<input id="productPrice" required type="number" min="0" step="1" inputmode="decimal" placeholder="السعر الجديد"></label><label>القسم<select id="productCategory"></select></label><div class="product-metadata-fields"><label>رقم الباركود<input id="productBarcode" placeholder="اختياري"></label><label>الشركة / العلامة التجارية<input id="productBrand" placeholder="اختياري"></label><label>النوع / الوصف<input id="productDescription" placeholder="اختياري"></label><label>بلد المنشأ<input id="productOrigin" placeholder="اختياري"></label><div class="barcode-meta-grid"><label>رقم التشغيلة<input id="productLot" placeholder="اختياري"></label><label>تاريخ الإنتاج<input id="productProductionDate" type="date"></label><label>تاريخ الانتهاء<input id="productExpiryDate" type="date"></label></div></div><div class="preview-prices" id="pricePreview">السعر الجديد: — · الدولار: —</div><div class="dialog-actions"><button type="button" class="outline-btn" id="productCancelBtn">إلغاء</button><button type="submit" class="add-btn" id="saveProductBtn">حفظ الصنف</button></div></form></dialog>
+<dialog id="rateDialog" class="app-dialog"><form method="dialog"><div class="dialog-head"><h2>أسعار الدولار اليوم</h2><button type="button" class="close-btn" id="rateCloseBtn" aria-label="إغلاق">×</button></div><div class="rate-source-grid"><div class="rate-source-card"><small>سعر السوق</small><strong id="marketRateValue">—</strong><span>ليرة جديدة / دولار</span></div><div class="rate-source-card official"><small>مصرف سورية المركزي</small><strong id="officialRateValue">—</strong><span>السعر الرسمي · ليرة جديدة</span></div></div><p id="rateUpdatedAt" class="muted rate-updated">آخر تحديث: —</p><button type="button" class="add-btn rate-refresh-action" id="refreshRatesBtn">تحديث أسعار السوق والمركزي</button><div class="rate-manual"><b>الإدخال اليدوي</b><label>1 دولار = ليرة جديدة<input id="quickRate" type="number" min="0.01" step="0.01" inputmode="decimal"></label><div class="muted tiny">يمكنك تعديل سعر السوق يدوياً إذا رغبت. السعر الرسمي يبقى للعرض والمقارنة.</div></div><div class="dialog-actions"><button type="button" class="outline-btn" id="rateCancelBtn">إلغاء</button><button class="add-btn" type="button" id="quickSaveRate">حفظ السعر اليدوي</button></div><p class="rate-attribution">المصدر: <a href="https://jihat.org/prices/usd" target="_blank" rel="noopener">جهات سورية</a> · يُعرض السعر الرسمي منفصلاً عن سعر السوق.</p></form></dialog>
+<dialog id="barcodeDialog" class="app-dialog barcode-dialog">
+ <div class="dialog-head"><h2>قارئ الباركود وإضافة صنف</h2><button type="button" class="close-btn" id="barcodeCloseBtn">×</button></div>
+ <p class="muted" id="barcodeStatus">وجّه كاميرا الهاتف إلى الباركود، أو اختر صورة واضحة له. يدعم القارئ الرموز الخطية وثنائية الأبعاد.</p>
+ <div class="barcode-video-wrap"><video id="barcodeVideo" autoplay muted playsinline></video><div class="barcode-scan-guide"></div></div>
+ <div class="barcode-controls">
+  <button type="button" class="camera-btn" id="barcodeStartBtn">تشغيل الكاميرا</button>
+  <button type="button" class="outline-btn" id="barcodeStopBtn">إيقاف الكاميرا</button>
+  <button type="button" class="outline-btn" id="barcodeGalleryBtn">اختيار صورة باركود</button>
+ </div>
+ <div class="barcode-manual">
+  <label>إدخال رقم الباركود يدوياً<input id="barcodeManualInput" inputmode="numeric" placeholder="أدخل رقم أو نص الباركود"></label>
+  <button type="button" class="outline-btn" id="barcodeManualLookupBtn">البحث عن المنتج</button>
+ </div>
+ <div class="barcode-result-fields">
+  <label>اسم المنتج<input id="barcodeProductName" maxlength="100" placeholder="سيُملأ عند العثور على المنتج"></label>
+  <label>العلامة التجارية / الشركة<input id="barcodeBrand" maxlength="100" placeholder="الشركة المصنعة أو العلامة التجارية"></label>
+  <label>النوع / الوصف<input id="barcodeDescription" maxlength="140" placeholder="نوع المنتج أو وصفه"></label>
+  <label>بلد المنشأ<input id="barcodeOrigin" maxlength="100" placeholder="إن توفر في قاعدة البيانات"></label>
+  <div class="barcode-meta-grid">
+   <label>رقم الباركود<input id="barcodeCode" readonly></label>
+   <label>رقم التشغيلة<input id="barcodeLot" placeholder="إن وجد"></label>
+   <label>تاريخ الإنتاج<input id="barcodeProductionDate" type="date"></label>
+   <label>تاريخ الانتهاء<input id="barcodeExpiryDate" type="date"></label>
+  </div>
+  <label>سعر البيع بالليرة الجديدة<input id="barcodePrice" type="number" min="0.01" step="1" inputmode="decimal" placeholder="أدخل سعر البيع"></label>
+  <label>القسم<select id="barcodeCategory"></select></label>
+  <p class="muted tiny" id="barcodeLookupNote">الاسم والمنشأ يعتمدان على قواعد بيانات المنتجات المتاحة. السعر يُدخل يدوياً. التواريخ تُقرأ من رموز GS1 عند تضمينها.</p>
+  <button type="button" class="add-btn" id="barcodeSaveBtn">حفظ وإضافة إلى الأصناف</button>
+ </div>
+</dialog>
+<dialog id="imageSourceDialog" class="app-dialog"><div class="dialog-head"><h2>إضافة صورة للقائمة</h2><button type="button" class="close-btn" id="imageSourceClose">×</button></div><p class="muted">اختر مصدر الصورة التي تريد استخراج الأصناف والأسعار منها.</p><div class="image-source-actions"><button type="button" class="camera-btn" id="chooseCameraBtn">📷 التقاط صورة بالكاميرا</button><button type="button" class="add-btn" id="chooseGalleryBtn">🖼️ اختيار صورة من الاستوديو</button></div><p class="muted tiny">يمكن اختيار عدة صور من الاستوديو دفعة واحدة.</p></dialog>
+<dialog id="importDialog" class="app-dialog import-dialog"><div class="dialog-head"><h2>استيراد قائمة أسعار</h2><button type="button" class="close-btn" id="closeImport">×</button></div><p class="muted" id="importStatus">اختر صورة أو مستنداً. راجع الأسماء والأسعار قبل تطبيق أي تغيير.</p><div class="import-toolbar"><button type="button" class="gold-outline-btn" id="importExactBtn">تحديث أسعار الأصناف المتطابقة تماماً (0)</button><button type="button" class="outline-btn" id="importAllNew">إضافة الأصناف الجديدة فقط</button><button type="button" class="add-btn" id="applyImported">إضافة المحدد وتحديث الأسعار</button></div><div class="import-preview-wrap"><table class="import-preview"><thead><tr><th>تطبيق</th><th>الاسم المستخرج والنص المقروء</th><th>السعر</th><th>مطابقة القائمة والثقة</th><th>حذف</th></tr></thead><tbody id="importRows"></tbody></table></div><div class="dialog-actions"><button type="button" class="outline-btn" id="cancelImport">إلغاء</button></div></dialog>
+<div id="toast" class="toast" role="status"></div>
+<script src="register-sw.js"></script><script src="ocr-table-parser.js"></script><script src="barcode-utils.js"></script><script src="app.js"></script>
+</body></html>

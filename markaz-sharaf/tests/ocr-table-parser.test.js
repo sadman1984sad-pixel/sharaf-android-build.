@@ -1,0 +1,50 @@
+const test=require('node:test');
+const assert=require('node:assert/strict');
+const parser=require('../www/ocr-table-parser.js');
+
+function makeWord(text,x0,x1,y,wordNum){
+ return {text,confidence:92,bbox:{x0,x1,y0:y,y1:y+18},line_num:1,word_num:wordNum};
+}
+function makeRows(){
+ const words=[];
+ for(let r=0;r<12;r++){
+  const y=20+r*32,base=r*20;
+  // Two side-by-side product/price pairs. "1970" is part of two product names,
+  // not a price column, and must remain in the item name.
+  const tokens=[
+   makeWord('450',4,48,y,0),
+   makeWord('كغ',225,250,y,1),
+   makeWord('1',210,220,y,2),
+   makeWord('الزعيم',155,205,y,3),
+   makeWord('كوكو',110,150,y,4),
+   makeWord('فحم',70,105,y,5),
+   makeWord('575',340,385,y,6),
+   makeWord('1970',520,560,y,7),
+   makeWord('أزرق',475,515,y,8),
+   makeWord('سليم',430,470,y,9)
+  ];
+  if(r>1)tokens.splice(7,1);
+  words.push(...tokens.map((w,i)=>({...w,word_num:i})));
+ }
+ return words;
+}
+test('pairs both products in a multi-column Arabic table and retains model numbers',()=>{
+ const result=parser.extract({words:makeRows()},650);
+ assert.equal(result.rows.length,24);
+ assert.equal(result.stats.priceColumns,2);
+ assert.ok(result.rows.some(x=>x.name.includes('1970')));
+ assert.ok(result.rows.some(x=>x.name.includes('فحم')));
+ assert.deepEqual(result.rows.slice(0,2).map(x=>x.price),[450,575]);
+});
+test('normalizes Arabic hamza, diacritics and tatweel for matching',()=>{
+ assert.equal(parser.normalizeWord('أَزْرَقـ'),parser.normalizeWord('ازرق'));
+});
+test('preserves Arabic thousands separators when parsing prices',()=>{
+ assert.equal(parser.parsePrice('4,360'),4360);
+ assert.equal(parser.parsePrice('1.740'),1740);
+ assert.equal(parser.parsePrice('١٬٢٣٥'),1235);
+});
+test('does not fabricate a product when no price cell exists',()=>{
+ const result=parser.extract({words:[makeWord('مزايا',10,60,10,0),makeWord('بحريني',70,130,10,1)]},150);
+ assert.equal(result.rows.length,0);
+});

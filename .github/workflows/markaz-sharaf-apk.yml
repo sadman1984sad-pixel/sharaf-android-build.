@@ -1,0 +1,85 @@
+name: Build Markaz Sharaf APK
+on:
+  push:
+    branches:
+      - build/markaz-sharaf-demo-20261227
+      - design/premium-dashboard-ui-reference-20261227
+      - fix/currency-columns-alphabet-sort-20261227
+      - fix/navigation-rate-refresh-edit-actions-20261227
+      - feature/smart-photo-import-vertical-filter-back-20261229
+      - feature/gallery-image-import-20261229
+      - feature/professional-arabic-table-reader-20261229
+    paths:
+      - 'markaz-sharaf/**'
+      - '.github/workflows/markaz-sharaf-apk.yml'
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
+      - name: Install image tools
+        run: sudo apt-get update && sudo apt-get install -y imagemagick
+      - name: Install Capacitor dependencies
+        working-directory: markaz-sharaf
+        run: npm install --no-audit --no-fund
+      - name: Validate web app JavaScript syntax
+        working-directory: markaz-sharaf
+        run: |
+          node --check www/app.js
+          node --check www/ocr-table-parser.js
+          node --check www/barcode-utils.js
+          npm run test:ocr
+          npm run test:import
+      - name: Generate Android project
+        working-directory: markaz-sharaf
+        run: npx cap add android
+      - name: Sync web assets
+        working-directory: markaz-sharaf
+        run: npx cap sync android
+      - name: Apply approved pipe launcher icon
+        working-directory: markaz-sharaf
+        shell: bash
+        run: |
+          set -e
+          test -s www/assets/brand-emblem.webp
+          for spec in mdpi:48 hdpi:72 xhdpi:96 xxhdpi:144 xxxhdpi:192; do
+            density="${spec%%:*}"
+            size="${spec##*:}"
+            mkdir -p "android/app/src/main/res/mipmap-${density}"
+            convert "www/assets/brand-emblem.webp" -resize "${size}x${size}" "android/app/src/main/res/mipmap-${density}/ic_launcher.png"
+            cp "android/app/src/main/res/mipmap-${density}/ic_launcher.png" "android/app/src/main/res/mipmap-${density}/ic_launcher_round.png"
+          done
+          rm -f android/app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml android/app/src/main/res/mipmap-anydpi-v26/ic_launcher_round.xml
+      - name: Build debug APK
+        working-directory: markaz-sharaf/android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon
+      - name: Verify APK output
+        working-directory: markaz-sharaf
+        run: |
+          test -s android/app/build/outputs/apk/debug/app-debug.apk
+          file android/app/build/outputs/apk/debug/app-debug.apk
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: markaz-sharaf-v0.2.8-import-fix-debug-apk
+          path: markaz-sharaf/android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 14
