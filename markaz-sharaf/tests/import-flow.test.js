@@ -107,3 +107,15 @@ test('normal OCR uses a single recognize call; second pass exists only as a cond
   assert.equal((appSource.match(/function applyImported\(/g) || []).length, 1,
     'a legacy duplicate handler must not override the staged review handler');
 });
+
+test('OCR worker supports both online and fully bundled local initialization', () => {
+  assert.ok(appSource.includes('window.MARKAZ_OCR_BUNDLED===true'));
+  assert.ok(appSource.includes("https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"));
+  assert.ok(appSource.includes("options.workerPath='./assets/tesseract/worker.min.js'"));
+  assert.ok(appSource.includes("options.corePath='./assets/tesseract/core'"));
+  assert.ok(appSource.includes("options.langPath='./assets/tesseract/lang'"));
+  assert.ok(appSource.includes('options.workerBlobURL=false'));
+  const html = fs.readFileSync(path.join(__dirname, '../www/index.html'), 'utf8');
+  assert.ok(html.includes('ocr-config.js'));
+  assert.ok(html.includes('ocr-table-parser.js'));
+});
