@@ -324,3 +324,15 @@ body.light .edit-row{background:#fff5d8;color:#78520b;border-color:#d5b76e}
  table{width:100%;font-size:10px}
  th,td{color:#111!important;border:1px solid #aaa!important}
 }
+
+/* Vertical Arabic alphabet rail beside the products table */
+.products-layout{display:grid;grid-template-columns:42px minmax(0,1fr);gap:8px;align-items:start;direction:rtl}
+.products-layout>.alphabet-panel{position:sticky;top:8px;margin:0;padding:7px 4px;max-height:65vh;overflow:hidden;display:flex;flex-direction:column;align-items:center}
+.products-layout>.alphabet-panel .alphabet-title{font-size:8px;text-align:center;line-height:1.3;margin-bottom:5px}
+.products-layout>.alphabet-panel .alphabet-filter{display:flex;flex-direction:column;align-items:stretch;gap:3px;overflow-y:auto;overflow-x:hidden;width:100%;max-height:58vh;padding:0 1px 4px;direction:rtl}
+.products-layout>.alphabet-panel .alphabet-filter button{min-width:0;width:100%;height:25px;flex:0 0 25px;padding:0 2px;border-radius:7px;font-size:10px}
+.products-layout>.table-card{min-width:0}
+.import-comparison{display:block;white-space:normal;line-height:1.5;color:#b7c4ca;font-size:9px;margin-top:5px}
+.import-preview tr.similar-import{background:rgba(225,174,55,.10)}
+.import-preview tr.similar-import .import-comparison{color:#f1cf7d}
+@media(max-width:390px){.products-layout{grid-template-columns:35px minmax(0,1fr);gap:5px}.products-layout>.alphabet-panel{padding:6px 3px}.products-layout>.alphabet-panel .alphabet-filter button{height:23px;flex-basis:23px;font-size:9px}.import-comparison{font-size:8px}}
