@@ -45,6 +45,11 @@ jobs:
           node --check www/ocr-table-parser.js
           node --check www/barcode-utils.js
           npm run test:ocr
+      - name: Validate OCR parser syntax and tests
+        working-directory: markaz-sharaf
+        run: |
+          node --check www/ocr-table-parser.js
+          npm run test:ocr
       - name: Generate Android project
         working-directory: markaz-sharaf
         run: npx cap add android
