@@ -136,3 +136,55 @@ test('OCR worker supports both online and fully bundled local initialization', (
   assert.ok(html.includes('ocr-config.js'));
   assert.ok(html.includes('ocr-table-parser.js'));
 });
+
+
+test('add all processes unchecked valid rows and removes only successfully applied rows', () => {
+  const ctx = makeContext([
+    { name: 'فحم جديد', price: 21, checked: false, selectedMatchId: '', similar: [] },
+    { name: 'معسل التفاحتين', price: 46, checked: false, selectedMatchId: '1', similar: [] },
+    { name: 'شاي كرك', price: 14, checked: false, selectedMatchId: '', similar: [] }
+  ], [
+    { id: 1, name: 'معسل التفاحتين', priceNew: 25, category: 'معسل' },
+    { id: 2, name: 'شاي كرك الأصلي', priceNew: 10, category: 'دخان' }
+  ]);
+  ctx.applyImported('all');
+  assert.equal(ctx.products[0].priceNew, 46);
+  assert.ok(ctx.products.some(p => p.name === 'فحم جديد'));
+  assert.deepEqual(Array.from(ctx.importedRows, row => row.name), ['شاي كرك']);
+});
+
+test('add selected processes checked rows only and leaves unchecked rows in review', () => {
+  const ctx = makeContext([
+    { name: 'فحم محدد', price: 20, checked: true, selectedMatchId: '', similar: [] },
+    { name: 'فحم غير محدد', price: 22, checked: false, selectedMatchId: '', similar: [] }
+  ], []);
+  ctx.applyImported('selected');
+  assert.ok(ctx.products.some(p => p.name === 'فحم محدد'));
+  assert.ok(!ctx.products.some(p => p.name === 'فحم غير محدد'));
+  assert.deepEqual(Array.from(ctx.importedRows, row => row.name), ['فحم غير محدد']);
+});
+
+test('add new ignores exact matches and adds only unambiguous new products', () => {
+  const ctx = makeContext([
+    { name: 'معسل التفاحتين', price: 30, checked: true, selectedMatchId: '1', similar: [] },
+    { name: 'فحم مستقل', price: 12, checked: false, selectedMatchId: '', similar: [] },
+    { name: 'شاي كرك', price: 13, checked: false, selectedMatchId: '', similar: [] }
+  ], [
+    { id: 1, name: 'معسل التفاحتين', priceNew: 25, category: 'معسل' },
+    { id: 2, name: 'شاي كرك الأصلي', priceNew: 10, category: 'دخان' }
+  ]);
+  ctx.applyImported('new');
+  assert.equal(ctx.products[0].priceNew, 25, 'new-only action must not update an existing exact match');
+  assert.ok(ctx.products.some(p => p.name === 'فحم مستقل'));
+  assert.ok(ctx.importedRows.some(r => r.name === 'شاي كرك'), 'ambiguous row stays for explicit review');
+});
+
+test('exact-match action updates even when its checkbox is not selected and removes that row', () => {
+  const ctx = makeContext([
+    { name: 'معسل التفاحتين', price: 51, checked: false, matchId: 1, selectedMatchId: '1', similar: [] },
+    { name: 'فحم جديد', price: 17, checked: false, selectedMatchId: '', similar: [] }
+  ], [{ id: 1, name: 'معسل التفاحتين', priceNew: 25, category: 'معسل' }]);
+  ctx.applyImported('exact');
+  assert.equal(ctx.products[0].priceNew, 51);
+  assert.deepEqual(Array.from(ctx.importedRows, row => row.name), ['فحم جديد']);
+});
