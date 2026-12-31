@@ -198,5 +198,14 @@
     const averageConfidence=extracted.length?extracted.reduce((n,x)=>n+x.confidence,0)/extracted.length:0;
     return {rows:extracted,stats:{wordCount:words.length,rowCount:rows.length,priceColumns:columns.length,averageConfidence:Math.round(averageConfidence*10)/10}};
   }
-  return {extract,parsePrice,normalizeWord};
+  function needsRetry(result,imageHeight,imageWidth){
+    const rows=result&&Array.isArray(result.rows)?result.rows:[];
+    const confidence=Number(result&&result.stats&&result.stats.averageConfidence)||0;
+    const h=Number(imageHeight)||0,w=Number(imageWidth)||0;
+    const columns=Math.max(1,Math.min(2,Number(result&&result.stats&&result.stats.priceColumns)||1));
+    const portrait=w>0&&h/w>=1.25;
+    const minimumRows=portrait?Math.min(40,Math.max(8,Math.ceil(h/110)*columns*0.65)):8;
+    return rows.length<minimumRows||confidence<65;
+  }
+  return {extract,parsePrice,normalizeWord,needsRetry};
 });
