@@ -18,7 +18,7 @@
     return /^\d+(?:[,.]\d+)*$/.test(s)&&/\d/.test(s);
   }
   function parsePrice(value){
-    if(root&&root.MarkazPriceUtils)return root.MarkazPriceUtils.parseAmount(value);
+    if(typeof globalThis!=='undefined'&&globalThis.MarkazPriceUtils)return globalThis.MarkazPriceUtils.parseAmount(value);
     let s=numberText(value);
     if(!s)return null;
     const commas=(s.match(/,/g)||[]).length,dots=(s.match(/\./g)||[]).length;
