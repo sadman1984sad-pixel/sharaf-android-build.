@@ -25,5 +25,12 @@
  }
  async function put(id,blob,meta={}){if(!Number.isFinite(Number(id))||!blob)throw new Error('Invalid image record');return write(id,{id:Number(id),blob,meta,savedAt:new Date().toISOString()});}
  async function remove(id){return write(id,null);}
- root.MarkazProductImages={get,put,remove};
+ async function getAll(){
+  const db=await open();return new Promise((resolve,reject)=>{
+   const request=db.transaction(STORE_NAME,'readonly').objectStore(STORE_NAME).getAll();
+   request.onsuccess=()=>resolve(Array.isArray(request.result)?request.result:[]);
+   request.onerror=()=>reject(request.error||new Error('Image list failed'));
+  });
+ }
+ root.MarkazProductImages={get,put,remove,getAll};
 })(typeof window!=='undefined'?window:globalThis);

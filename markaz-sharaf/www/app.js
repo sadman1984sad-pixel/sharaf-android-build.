@@ -377,8 +377,16 @@ function csvContent(){
  return '\ufeff'+lines.map(r=>r.map(v=>'"'+String(v).replace(/"/g,'""')+'"').join(',')).join('\r\n');
 }
 async function exportJson(){
- const data=JSON.stringify({version:2,exportedAt:new Date().toISOString(),settings,categories,products},null,2);
- await saveDeviceFile('markaz-sharaf-backup.json','application/json',bytesToBase64(new TextEncoder().encode(data)));
+ try{
+  const imageRecords=await (window.MarkazProductImages?.getAll?.()||Promise.resolve([]));
+  const images=[];
+  for(const record of imageRecords){
+   if(!record?.blob)continue;
+   images.push({id:Number(record.id),type:record.blob.type||'application/octet-stream',meta:record.meta||{},dataBase64:bytesToBase64(new Uint8Array(await record.blob.arrayBuffer()))});
+  }
+  const data=JSON.stringify({version:3,exportedAt:new Date().toISOString(),settings,categories,products,images},null,2);
+  await saveDeviceFile('markaz-sharaf-backup.json','application/json',bytesToBase64(new TextEncoder().encode(data)));
+ }catch(error){console.error(error);toast('تعذر تضمين صور الأصناف في النسخة الاحتياطية؛ تحقق من مساحة التخزين ثم أعد المحاولة.');}
 }
 function exportCsv(){download('markaz-sharaf-prices.csv',csvContent(),'text/csv;charset=utf-8');toast('تم تجهيز ملف CSV المتوافق مع Excel');}
 
@@ -747,11 +755,23 @@ async function sharePrices(){
 
 function importBackup(f){
  const r=new FileReader();
- r.onload=()=>{
-  try{const d=JSON.parse(r.result);if(!Array.isArray(d.products))throw Error();
-   products=d.products.map(normalizeProduct);categories=Array.isArray(d.categories)?d.categories:categories;settings={...settings,...(d.settings||{})};
-   save();init();toast('تم استيراد النسخة الاحتياطية');
-  }catch{toast('ملف النسخة الاحتياطية غير صالح');}
+ r.onload=async()=>{
+  try{
+   const d=JSON.parse(r.result);if(!Array.isArray(d.products))throw Error('Invalid backup');
+   const restoredProducts=d.products.map(normalizeProduct);
+   let restoredImages=0;
+   if(Array.isArray(d.images)&&window.MarkazProductImages?.put){
+    for(const item of d.images){
+     if(!Number.isFinite(Number(item.id))||typeof item.dataBase64!=='string')continue;
+     const binary=atob(item.dataBase64),bytes=Uint8Array.from(binary,ch=>ch.charCodeAt(0));
+     await window.MarkazProductImages.put(Number(item.id),new Blob([bytes],{type:item.type||'application/octet-stream'}),item.meta||{});
+     restoredImages++;
+    }
+   }
+   products=restoredProducts;categories=Array.isArray(d.categories)?d.categories:categories;settings={...settings,...(d.settings||{})};
+   save();init();
+   toast(Array.isArray(d.images)?'تم استيراد النسخة الاحتياطية مع '+restoredImages+' صورة':'تم استيراد النسخة الاحتياطية');
+  }catch(error){console.error(error);toast('ملف النسخة الاحتياطية غير صالح أو تعذر استعادة الصور');}
  };
  r.readAsText(f);
 }

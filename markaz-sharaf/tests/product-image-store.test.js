@@ -22,3 +22,12 @@ test('service worker pre-caches the new offline product and price modules',()=>{
  assert.match(serviceWorker,/markaz-sharaf-v2/);
  for(const asset of ['products.psv','price-utils.js','product-image-store.js','ocr-table-parser.js'])assert.ok(serviceWorker.includes(asset),asset);
 });
+
+test('JSON backup exports product images and restores them on import',()=>{
+ assert.match(app,/MarkazProductImages\?\.getAll\?\.\(\)/);
+ assert.match(app,/dataBase64:bytesToBase64/);
+ assert.match(app,/version:3/);
+ assert.match(app,/d\.images/);
+ assert.match(app,/MarkazProductImages\?\.put/);
+ assert.match(source,/async function getAll\(/);
+});

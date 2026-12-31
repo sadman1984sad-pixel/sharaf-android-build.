@@ -1,11 +1,6 @@
-Markaz Sharaf 0.4.0 — Product Images & Safer Price Updates
+Markaz Sharaf 0.4.1 — Image-Aware JSON Backups
 
-- Adds local product images from the device gallery and optional Wikimedia Commons search with visible attribution and license details.
-- Compresses and stores selected product images in IndexedDB so the images remain available offline on that device.
-- Displays product thumbnails in the home and prices tables.
-- Parses Arabic-Indic digits, Arabic separators, decimal commas, thousands separators and explicit old-SYP/new-SYP/USD currency labels.
-- Converts old Syrian pounds to new Syrian pounds at 100:1 and converts explicitly marked USD prices using the saved exchange rate.
-- Records product price changes with timestamps, source, and OCR confidence.
-- Shows old/new price differences and flags large changes; bulk imports now require explicit checked rows.
-- Refreshes Jihat's Syria-wide market average quietly when the stored market quote is older than 30 minutes, while preserving manually entered rates.
-- Product images are kept in local IndexedDB and are not embedded in JSON backups yet.
+- JSON backup format version 3 includes product images from IndexedDB as base64 records, preserving image MIME type, attribution, license and source metadata.
+- Restore imports image blobs back into IndexedDB and keeps compatibility with version 2 backups that contain no images.
+- Product image storage exposes getAll() for backup export.
+- APK version metadata and release artifact labels updated to 0.4.1.
