@@ -34,6 +34,7 @@ function makeContext(rows, initialProducts) {
       return { exact: null, similar: [] };
     },
     categoryOf: () => 'دخان',
+    setProductPrice(product, price) { product.priceNew = Number(price); return true; },
     toast: message => sandbox.messages.push(message),
     save: () => { sandbox.saves++; },
     renderTable() {},
