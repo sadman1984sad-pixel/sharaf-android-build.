@@ -653,7 +653,9 @@ function shouldRetryOcr(result,imageHeight,imageWidth){
  return rows.length<8||confidence<65;
 }
 function normalizeVisionEndpoint(value){
- return String(value||'').trim().replace(/\\/+$/,'');
+ let endpoint=String(value||'').trim();
+ while(endpoint.endsWith('/'))endpoint=endpoint.slice(0,-1);
+ return endpoint;
 }
 function saveVisionSettings(){
  settings.visionEndpoint=normalizeVisionEndpoint($('visionEndpoint').value);
