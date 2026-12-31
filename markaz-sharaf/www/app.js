@@ -387,7 +387,8 @@ async function exportJson(){
    if(!record?.blob)continue;
    images.push({id:Number(record.id),type:record.blob.type||'application/octet-stream',meta:record.meta||{},dataBase64:bytesToBase64(new Uint8Array(await record.blob.arrayBuffer()))});
   }
-  const data=JSON.stringify({version:3,exportedAt:new Date().toISOString(),settings,categories,products,images},null,2);
+  const backupSettings={...settings};delete backupSettings.visionAccessToken;
+  const data=JSON.stringify({version:3,exportedAt:new Date().toISOString(),settings:backupSettings,categories,products,images},null,2);
   await saveDeviceFile('markaz-sharaf-backup.json','application/json',bytesToBase64(new TextEncoder().encode(data)));
  }catch(error){console.error(error);toast('تعذر تضمين صور الأصناف في النسخة الاحتياطية؛ تحقق من مساحة التخزين ثم أعد المحاولة.');}
 }
