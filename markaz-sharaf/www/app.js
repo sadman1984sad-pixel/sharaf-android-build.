@@ -95,7 +95,7 @@ function filtered(){
 }
 function rowHtml(p,i,edit=false){
  const meta=[p.brand,p.origin].filter(Boolean).join(' · ');
- const image='<span class="product-thumb"><img data-product-image="'+p.id+'" data-product-attribution="'+esc(p.imageAttribution||'')+'" alt="'+esc(p.name)+'" hidden><span class="product-thumb-placeholder">◈</span></span>';
+ const image='<span class="product-thumb"><img data-product-image="'+p.id+'" data-product-attribution="'+esc(p.imageAttribution||'')+'" alt="'+esc(p.name)+'" hidden></span>';
  return '<tr><td>'+(i+1)+'</td><td class="name-cell"><div class="name-cell-wrap">'+image+'<span class="product-name-text">'+esc(p.name)+(meta?'<small class="product-meta-line">'+esc(meta)+'</small>':'')+'</span>'+(edit?'<button type="button" class="edit-row" data-edit="'+p.id+'" title="تعديل الاسم والسعر والبيانات" aria-label="تعديل الصنف">✎ تعديل</button>':'')+'</div></td><td class="price-old">'+fmt(priceOld(p),0)+'</td><td class="price-new">'+fmt(priceNew(p),0)+'</td><td class="price-usd">$ '+fmt(priceUsd(p),3)+'</td></tr>';
 }
 async function hydrateProductImages(root){
