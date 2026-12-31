@@ -18,18 +18,25 @@
     return /^\d+(?:[,.]\d+)*$/.test(s)&&/\d/.test(s);
   }
   function parsePrice(value){
+    if(root&&root.MarkazPriceUtils)return root.MarkazPriceUtils.parseAmount(value);
     let s=numberText(value);
     if(!s)return null;
-    if(/^\d{1,3}(?:,\d{3})+$/.test(s)||/^\d{1,3}(?:\.\d{3})+$/.test(s))s=s.replace(/[,.]/g,"");
-    else if(s.includes(",")&&!s.includes("."))s=s.replace(/,/g,"");
-    else if(s.includes(",")&&s.includes(".")){
-      const lastComma=s.lastIndexOf(","),lastDot=s.lastIndexOf(".");
-      const decimal=lastComma>lastDot?",":".";
-      const thousands=decimal===","?".":",";
-      s=s.split(thousands).join("").replace(decimal,".");
+    const commas=(s.match(/,/g)||[]).length,dots=(s.match(/\./g)||[]).length;
+    if(commas&&dots){
+      const decimal=s.lastIndexOf(",")>s.lastIndexOf(".")?",":".";
+      const grouping=decimal===","?".":",";
+      s=s.split(grouping).join("");
+      const at=s.lastIndexOf(decimal);
+      s=s.slice(0,at).split(decimal).join("")+"."+s.slice(at+1);
+    }else{
+      const separator=commas?",":dots?".":"";
+      if(separator){
+        const parts=s.split(separator),tail=parts[parts.length-1];
+        if(parts.length>2)s=tail.length<=2?parts.slice(0,-1).join("")+"."+tail:parts.join("");
+        else s=tail.length===3&&parts[0].length<=3?parts.join(""):parts[0]+"."+tail;
+      }
     }
-    const n=Number(s);
-    return Number.isFinite(n)&&n>0?n:null;
+    const n=Number(s);return Number.isFinite(n)&&n>0?n:null;
   }
   function normalizeWord(value){
     return String(value||"").replace(/[٠-٩]/g,d=>"٠١٢٣٤٥٦٧٨٩".indexOf(d)).replace(/[۰-۹]/g,d=>"۰۱۲۳۴۵۶۷۸۹".indexOf(d)).normalize("NFD").replace(/[\u064B-\u065F\u0670\u0640]/g,"")
