@@ -7,8 +7,8 @@
  function latinDigits(value){return String(value??'').replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/[۰-۹]/g,d=>'۰۱۲۳۴۵۶۷۸۹'.indexOf(d));}
  function parseAmount(value){
   let raw=latinDigits(value).trim();if(!raw)return null;
-  raw=raw.replace(/[٬]/g,'THOUSANDS').replace(/[٫]/g,'DECIMAL').replace(/[،]/g,',');
-  raw=raw.replace(/[^0-9.,A-Z]/gi,'').replace(/THOUSANDS/g,',').replace(/DECIMAL/g,'.');
+  raw=raw.replace(/[٬،]/g,',').replace(/[٫]/g,'.');
+  raw=raw.replace(/[^0-9.,]/g,'');
   if(!/\d/.test(raw))return null;
   const commas=(raw.match(/,/g)||[]).length,dots=(raw.match(/\./g)||[]).length;
   if(commas&&dots){
