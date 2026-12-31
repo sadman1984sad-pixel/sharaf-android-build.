@@ -45,7 +45,7 @@ function init(){
  $('settingsRate').value=settings.rate;
  renderAlphabet();renderCategories();renderTable();renderHome();renderStats();renderRateMeta();
  wire();
- if(settings.rateSource!=='manual'&&(!settings.rateFetchedAt||Date.now()-Number(settings.rateFetchedAt)>30*60*1000))refreshRates({silent:true});
+ if(settings.rateSource!=='manual'&&settings.rateLabel!=='إدخال يدوي'&&(!settings.rateFetchedAt||Date.now()-Number(settings.rateFetchedAt)>30*60*1000))refreshRates({silent:true});
 }
 function renderRateMeta(){
  $('rateMeta').textContent='السوق: '+fmt(settings.rate)+' ل.ج · المركزي: '+(settings.officialRate?fmt(settings.officialRate):'—')+' ل.ج';
