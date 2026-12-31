@@ -248,18 +248,27 @@ body.light .app-dialog{background:#fff;color:#202329}
  .rate-numbers strong{font-size:18px}
  .table-scroll{max-height:53vh}
 }
-/* Content-sized table columns: keep names compact and prevent wide empty gaps. */
+/* Product table: give the name the room; keep row number and price columns compact. */
 .table-scroll table{width:max-content;min-width:100%;table-layout:auto}
-.table-scroll th:first-child,.table-scroll td:first-child{width:1%;min-width:38px;white-space:nowrap}
+.table-scroll th:first-child,.table-scroll td:first-child{
+ width:24px;min-width:24px;max-width:24px;padding-left:2px;padding-right:2px;
+ white-space:nowrap;font-size:9px
+}
 .table-scroll th:nth-child(2),.table-scroll td.name-cell{
- width:1%;min-width:112px;max-width:170px;white-space:normal;
- overflow-wrap:anywhere;text-overflow:clip;line-height:1.45
+ width:190px;min-width:180px;max-width:220px;white-space:normal;
+ overflow-wrap:anywhere;word-break:normal;text-overflow:clip;line-height:1.5;
+ padding-left:6px;padding-right:6px
 }
 .table-scroll th:not(:first-child):not(:nth-child(2)),
 .table-scroll td:not(:first-child):not(.name-cell){
- width:1%;min-width:82px;white-space:nowrap
+ width:60px;min-width:56px;max-width:64px;white-space:nowrap;
+ padding-left:3px;padding-right:3px;font-size:11px
 }
-.table-scroll td.name-cell{font-weight:800}
+.table-scroll td.name-cell{font-size:13px;font-weight:800;line-height:1.55}
+.table-scroll .product-name-text{font-size:13px;line-height:1.55}
+.table-scroll .product-thumb{flex-basis:30px;width:30px;height:30px}
+.table-scroll .name-cell-wrap{gap:4px}
+.table-scroll .edit-row{font-size:9px;padding:5px 4px;min-height:26px}
 
 /* Visible product editing action stays beside the product name on mobile. */
 .name-cell-wrap{display:flex;align-items:center;justify-content:space-between;gap:6px;min-width:0}
@@ -420,3 +429,8 @@ body.light .product-image-editor{background:#fffaf0;border-color:#ded1b5}
 body.light .product-image-preview{background:#fff}
 body.light .product-image-result{background:#fff;color:#333;border-color:#d6c9ad}
 @media(max-width:390px){.product-thumb{flex-basis:36px;width:36px;height:36px}.product-image-results{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+
+/* AI vision settings checkbox */
+.vision-toggle{display:flex;align-items:center;gap:10px;color:var(--text);font-size:11px;margin:10px 0}
+.vision-toggle input{width:18px;height:18px;flex:0 0 18px;accent-color:#d6a32b}
