@@ -120,7 +120,7 @@ test('OCR starts with one pass and escalates low-yield scans using sparse-text r
   assert.ok(appSource.includes('const sparseGray=await recognizeCanvas(worker,variants.gray'));
   assert.ok(appSource.includes('const sparseBinary=await recognizeCanvas(worker,makeBinaryVariant(variants.gray)'));
   assert.ok(appSource.includes('MarkazOcrParser?.needsRetry'));
-  assert.equal((appSource.match(/function applyImported\\(/g) || []).length, 1,
+  assert.equal(appSource.split('function applyImported(').length - 1, 1,
     'a legacy duplicate handler must not override the staged review handler');
 });
 
