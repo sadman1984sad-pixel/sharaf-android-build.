@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import worker from "../worker.js";
+import worker from "../worker.mjs";
 
 const env = {
   OPENAI_API_KEY: "server-side-test-key",
