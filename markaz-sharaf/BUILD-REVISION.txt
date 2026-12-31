@@ -1,9 +1,7 @@
-Markaz Sharaf 0.5.0 — Visual AI Price List Reader
+Markaz Sharaf 0.5.4 — Excel-like AutoFit Columns
 
-- Add optional AI Vision analysis through a private Cloudflare Worker proxy and OpenAI Responses API.
-- Analyze original-resolution price-list images with structured JSON output for each row, including product name, table side, price, confidence, and uncertainty notes.
-- Provide existing product names as matching hints without allowing invented products or prices.
-- Keep local OCR as automatic fallback when the vision service is not configured or unavailable.
-- Keep every extracted row in the manual review flow; no price changes are made automatically.
-- Add private endpoint and access-token settings, health check, Worker deployment guide, and security tests.
-- Preserve import action fixes and photo-aware JSON backups from earlier work.
+- Replace fixed percentage-based table columns with intrinsic content-aware sizing.
+- Numeric price columns shrink to the width required by their values and remain visible on phone screens.
+- Product-name column uses the remaining width and wraps long Arabic names naturally.
+- Keep the table responsive without oversized cells or forced horizontal scrolling on narrow phones.
+- Retain the 0.5.2 reliable import queue behavior.
