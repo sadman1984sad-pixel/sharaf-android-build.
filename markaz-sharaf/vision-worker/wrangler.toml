@@ -1,0 +1,8 @@
+name = "markaz-sharaf-vision"
+main = "worker.js"
+compatibility_date = "2026-12-31"
+workers_dev = true
+
+[vars]
+OPENAI_VISION_MODEL = "gpt-6.3-astra"
+ALLOWED_ORIGINS = "https://sadman1984sad-pixel.github.io,capacitor://localhost,https://localhost,http://localhost"
