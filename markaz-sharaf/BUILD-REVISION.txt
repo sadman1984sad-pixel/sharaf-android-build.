@@ -1,7 +1,7 @@
-Markaz Sharaf 0.5.3 — Compact Mobile Price Table
+Markaz Sharaf 0.5.4 — Excel-like AutoFit Columns
 
-- Keep product names readable with wrapping while compacting the name column on phones.
-- Display old SYP, new SYP, and USD prices together without horizontal scrolling on phone-sized screens.
-- Hide the redundant row number on narrow screens and convert the edit button to a compact pencil control.
-- Preserve the alphabet rail and full desktop/tablet layout.
-- Based on 0.5.2 import queue fixes and regression tests.
+- Replace fixed percentage-based table columns with intrinsic content-aware sizing.
+- Numeric price columns shrink to the width required by their values and remain visible on phone screens.
+- Product-name column uses the remaining width and wraps long Arabic names naturally.
+- Keep the table responsive without oversized cells or forced horizontal scrolling on narrow phones.
+- Retain the 0.5.2 reliable import queue behavior.
