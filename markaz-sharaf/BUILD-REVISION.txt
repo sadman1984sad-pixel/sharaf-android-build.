@@ -1,8 +1,9 @@
-Markaz Sharaf 0.4.2 — Multi-column OCR table recovery
+Markaz Sharaf 0.5.0 — Visual AI Price List Reader
 
-- Improve numeric-column detection for side-by-side price lists; retain a repeated central price column even when product text is close on both sides.
-- Add a regression test for two adjacent Arabic product-and-price columns and keep occasional model/weight numbers out of price columns.
-- Retry tall image tables when the first OCR pass returns fewer than eight products, even if its confidence score is high.
-- Compare sparse-text recognition on both grayscale and thresholded images and keep the best extraction.
-- Carry forward 0.4.1 JSON backups with product photos and metadata.
-- APK version and artifact labels updated to 0.4.2.
+- Add optional AI Vision analysis through a private Cloudflare Worker proxy and OpenAI Responses API.
+- Analyze original-resolution price-list images with structured JSON output for each row, including product name, table side, price, confidence, and uncertainty notes.
+- Provide existing product names as matching hints without allowing invented products or prices.
+- Keep local OCR as automatic fallback when the vision service is not configured or unavailable.
+- Keep every extracted row in the manual review flow; no price changes are made automatically.
+- Add private endpoint and access-token settings, health check, Worker deployment guide, and security tests.
+- Preserve import action fixes and photo-aware JSON backups from earlier work.
