@@ -110,15 +110,17 @@ test('Arabic-Indic digits in OCR names normalize and exact matches update the ex
   assert.equal(ctx.products.length, 1, 'numeric-format differences must not create duplicate products');
 });
 
-test('normal OCR uses a single recognize call; second pass exists only as a conditional fallback', () => {
-  const recognize = appSource.match(/async function recognizeCanvas\([\s\S]*?\n\}/);
+test('OCR starts with one pass and escalates low-yield scans using sparse-text retries', () => {
+  const recognize = appSource.match(/async function recognizeCanvas\\([\\s\\S]*?\\n\\}/);
   assert.ok(recognize);
-  assert.equal((recognize[0].match(/worker\.recognize\(/g) || []).length, 1);
-  assert.match(appSource, /if\(shouldRetryOcr\(best\)\)/);
-  assert.doesNotMatch(appSource, /recognizeCanvas\(worker,variants\.binary/);
-  assert.equal((appSource.match(/function applyImported\(/g) || []).length, 1,
+  assert.equal((recognize[0].match(/worker\\.recognize\\(/g) || []).length, 1);
+  assert.match(appSource, /if\\(shouldRetryOcr\\(best,variants\\.height,variants\\.width\\)\\)/);
+  assert.match(appSource, /const sparseGray=await recognizeCanvas\\(worker,variants\\.gray/);
+  assert.match(appSource, /const sparseBinary=await recognizeCanvas\\(worker,makeBinaryVariant\\(variants\\.gray\\)/);
+  assert.match(appSource, /MarkazOcrParser\\?\\.needsRetry/);
+  assert.equal((appSource.match(/function applyImported\\(/g) || []).length, 1,
     'a legacy duplicate handler must not override the staged review handler');
-});
+});;
 
 test('OCR worker supports both online and fully bundled local initialization', () => {
   assert.ok(appSource.includes('window.MARKAZ_OCR_BUNDLED===true'));
