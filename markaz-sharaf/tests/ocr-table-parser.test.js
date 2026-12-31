@@ -70,3 +70,10 @@ test('keeps the central price column when it is close to text on both sides',()=
  assert.ok(result.rows.some(x=>x.name.includes('يسار')));
  assert.ok(result.rows.some(x=>x.name.includes('يمين')));
 });
+
+test('retries low-yield OCR on tall price sheets despite high confidence',()=>{
+ const few={rows:Array.from({length:2},()=>({confidence:95})),stats:{averageConfidence:95,priceColumns:2}};
+ const enough={rows:Array.from({length:45},()=>({confidence:90})),stats:{averageConfidence:90,priceColumns:2}};
+ assert.equal(parser.needsRetry(few,3686,1658),true);
+ assert.equal(parser.needsRetry(enough,3686,1658),false);
+});
