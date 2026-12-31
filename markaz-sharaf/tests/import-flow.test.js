@@ -189,3 +189,51 @@ test('exact-match action updates even when its checkbox is not selected and remo
   assert.equal(ctx.products[0].priceNew, 51);
   assert.deepEqual(Array.from(ctx.importedRows, row => row.name), ['فحم جديد']);
 });
+
+
+test('selected action updates selected exact and confirmed similar matches, then removes only applied rows', () => {
+  const ctx = makeContext([
+    { name: 'معسل التفاحتين', price: 47, checked: true, selectedMatchId: '1', similar: [] },
+    { name: 'فحم غير محدد', price: 22, checked: false, selectedMatchId: '', similar: [] },
+    { name: 'شاي كرك', price: 15, checked: true, selectedMatchId: '2', similar: [] }
+  ], [
+    { id: 1, name: 'معسل التفاحتين', priceNew: 25, category: 'معسل' },
+    { id: 2, name: 'شاي كرك الأصلي', priceNew: 10, category: 'دخان' }
+  ]);
+  ctx.applyImported('selected');
+  assert.equal(ctx.products[0].priceNew, 47);
+  assert.equal(ctx.products[1].priceNew, 15);
+  assert.deepEqual(Array.from(ctx.importedRows, row => row.name), ['فحم غير محدد']);
+});
+
+test('exact match is removed even when imported price already equals current price', () => {
+  const ctx = makeContext([
+    { name: 'معسل التفاحتين', price: 25, checked: false, selectedMatchId: '1', similar: [] },
+    { name: 'فحم جديد', price: 17, checked: false, selectedMatchId: '', similar: [] }
+  ], [{ id: 1, name: 'معسل التفاحتين', priceNew: 25, category: 'معسل' }]);
+  ctx.applyImported('exact');
+  assert.deepEqual(Array.from(ctx.importedRows, row => row.name), ['فحم جديد']);
+  assert.equal(ctx.saves, 1);
+});
+
+test('new-only action leaves exact and ambiguous rows in review while removing only new products', () => {
+  const ctx = makeContext([
+    { name: 'معسل التفاحتين', price: 30, checked: true, selectedMatchId: '1', similar: [] },
+    { name: 'شاي كرك', price: 13, checked: true, selectedMatchId: '', similar: [] },
+    { name: 'فحم جديد', price: 12, checked: false, selectedMatchId: '', similar: [] }
+  ], [
+    { id: 1, name: 'معسل التفاحتين', priceNew: 25, category: 'معسل' },
+    { id: 2, name: 'شاي كرك الأصلي', priceNew: 10, category: 'دخان' }
+  ]);
+  ctx.applyImported('new');
+  assert.equal(ctx.products[0].priceNew, 25);
+  assert.ok(ctx.products.some(p => p.name === 'فحم جديد'));
+  assert.deepEqual(Array.from(ctx.importedRows, row => row.name), ['معسل التفاحتين', 'شاي كرك']);
+});
+
+test('table layout rules allow Arabic product names to wrap and adapt to available width', () => {
+  const css = fs.readFileSync(path.join(__dirname, '../www/styles.css'), 'utf8');
+  assert.match(css, /\.table-scroll th:nth-child\(2\),\.table-scroll td\.name-cell\{width:clamp\(/);
+  assert.match(css, /\.product-name-text\{[^}]*overflow-wrap:anywhere/);
+  assert.match(css, /\.import-preview-wrap\{width:100%/);
+});
