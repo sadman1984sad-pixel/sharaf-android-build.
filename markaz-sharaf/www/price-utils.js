@@ -7,6 +7,10 @@
  function latinDigits(value){return String(value??'').replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/[۰-۹]/g,d=>'۰۱۲۳۴۵۶۷۸۹'.indexOf(d));}
  function parseAmount(value){
   let raw=latinDigits(value).trim();if(!raw)return null;
+  raw=raw.replace(/ل\s*[.٫]?\s*[سج]/g,' ');
+  raw=raw.replace(/ليرة\s*(?:سورية\s*)?(?:قديمة|جديدة)/g,' ');
+  raw=raw.replace(/\b(?:OLD|NEW)\s*SYP\b|\bSYP\b|\bUSD\b|\bDOLLARS?\b/gi,' ');
+  raw=raw.replace(/دولار(?:ات)?|\$/g,' ');
   raw=raw.replace(/[٬،]/g,',').replace(/[٫]/g,'.');
   raw=raw.replace(/[^0-9.,]/g,'');
   if(!/\d/.test(raw))return null;
