@@ -380,3 +380,18 @@ body.light .barcode-manual input,body.light .barcode-result-fields input,body.li
 .import-edit-add{min-height:32px;border:1px solid #9c762c;border-radius:8px;background:linear-gradient(180deg,#ffe080,#c58a20);color:#211707;font:800 9px Tahoma,Arial,sans-serif;padding:5px 7px;cursor:pointer}
 .import-remove{flex:0 0 28px}
 body.light .gold-outline-btn{background:linear-gradient(145deg,#fff5d9,#f1dfb0);color:#65450b}
+
+
+/* Mobile OCR review: keep columns readable and scroll horizontally instead of overlapping. */
+.import-preview-wrap{overflow-x:auto;overflow-y:auto;max-width:100%;-webkit-overflow-scrolling:touch;overscroll-behavior:contain}
+.import-preview{width:680px;min-width:680px;table-layout:auto;white-space:normal}
+.import-preview th,.import-preview td{min-width:82px;padding:9px 7px;overflow-wrap:anywhere}
+.import-preview th:nth-child(1),.import-preview td:nth-child(1){width:54px;min-width:54px}
+.import-preview th:nth-child(2),.import-preview td:nth-child(2){width:205px;min-width:205px}
+.import-preview th:nth-child(3),.import-preview td:nth-child(3){width:105px;min-width:105px}
+.import-preview th:nth-child(4),.import-preview td:nth-child(4){width:190px;min-width:190px}
+.import-preview th:nth-child(5),.import-preview td:nth-child(5){width:100px;min-width:100px}
+.import-preview .import-name,.import-preview .import-price,.import-preview .import-match{box-sizing:border-box;max-width:100%;min-width:0}
+.import-preview .import-match{width:100%;white-space:normal}
+.import-row-actions{flex-wrap:wrap;white-space:normal}
+.import-edit-add{max-width:100%;white-space:normal}

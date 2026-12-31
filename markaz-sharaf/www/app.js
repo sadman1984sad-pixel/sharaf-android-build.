@@ -22,7 +22,7 @@ function normalizeProduct(p){
 function save(){localStorage.setItem(STORAGE_PRODUCTS,JSON.stringify(products));localStorage.setItem(STORAGE_SETTINGS,JSON.stringify(settings));}
 function toast(msg){const t=$('toast');if(!t)return;t.textContent=msg;t.classList.add('show');clearTimeout(toast.timer);toast.timer=setTimeout(()=>t.classList.remove('show'),2500);}
 function esc(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
-function normalizeArabic(s){return String(s||'').normalize('NFD').replace(/[\u064B-\u065F\u0670\u0640]/g,'').replace(/[أإآٱ]/g,'ا').replace(/ى/g,'ي');}
+function normalizeArabic(s){return latinDigits(String(s||'')).normalize('NFD').replace(/[\u064B-\u065F\u0670\u0640]/g,'').replace(/[أإآٱ]/g,'ا').replace(/ى/g,'ي');}
 async function load(){
  try{
   const raw=await fetch('./products.psv').then(r=>{if(!r.ok)throw Error('products.psv');return r.text();});
@@ -239,14 +239,45 @@ async function refreshRates(){
  }
 }
 function download(n,c,t){
- const b=new Blob([c],{type:t}),u=URL.createObjectURL(b),a=document.createElement('a');
- a.href=u;a.download=n;a.click();setTimeout(()=>URL.revokeObjectURL(u),1000);
+ const blob=c instanceof Blob?c:new Blob([c],{type:t}),u=URL.createObjectURL(blob),a=document.createElement('a');
+ a.href=u;a.download=n;a.style.display='none';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),30000);
 }
-function exportJson(){download('markaz-sharaf-backup.json',JSON.stringify({version:2,settings,categories,products},null,2),'application/json;charset=utf-8');}
-function exportCsv(){
+function bytesToBase64(value){
+ const bytes=value instanceof Uint8Array?value:new Uint8Array(value);let binary='';
+ for(let i=0;i<bytes.length;i+=0x8000)binary+=String.fromCharCode(...bytes.subarray(i,i+0x8000));
+ return btoa(binary);
+}
+function fileActionsPlugin(){return window.Capacitor?.Plugins?.FileActions||window.Capacitor?.registerPlugin?.('FileActions')||null;}
+async function saveDeviceFile(fileName,mimeType,dataBase64){
+ const native=fileActionsPlugin();
+ if(native?.saveFile){
+  try{await native.saveFile({fileName,mimeType,data:dataBase64});toast('تم حفظ '+fileName+' في المكان الذي اخترته');return true;}
+  catch(error){if(String(error?.message||'').includes('لم يتم اختيار'))return false;console.error(error);toast('تعذر الحفظ عبر مدير الملفات');return false;}
+ }
+ const raw=atob(dataBase64),bytes=Uint8Array.from(raw,ch=>ch.charCodeAt(0));
+ download(fileName,new Blob([bytes],{type:mimeType}));toast('تم تنزيل الملف؛ تحقق من مجلد التنزيلات');return true;
+}
+async function shareDeviceFile(fileName,mimeType,dataBase64){
+ const native=fileActionsPlugin();
+ if(native?.shareFile){
+  try{await native.shareFile({fileName,mimeType,data:dataBase64,chooserTitle:'مشاركة ملف مركز شرف'});return true;}
+  catch(error){console.error(error);toast('تعذر فتح قائمة المشاركة');return false;}
+ }
+ const raw=atob(dataBase64),bytes=Uint8Array.from(raw,ch=>ch.charCodeAt(0)),file=new File([bytes],fileName,{type:mimeType});
+ if(navigator.share&&(!navigator.canShare||navigator.canShare({files:[file]}))){
+  try{await navigator.share({title:'مركز شرف',files:[file]});return true;}catch(error){if(error.name==='AbortError')return false;}
+ }
+ download(fileName,file);toast('تم تنزيل الملف؛ المشاركة المباشرة غير متاحة في هذا المتصفح');return false;
+}
+function csvContent(){
  const lines=[['الاسم','السعر القديم ل.س','السعر الجديد ل.ج','الدولار USD','القسم','المصدر'],...products.map(p=>[p.name,priceOld(p),priceNew(p),(settings.rate>0?priceNew(p)/settings.rate:0).toFixed(4),p.category,p.source||''])];
- download('markaz-sharaf-prices.csv','\ufeff'+lines.map(r=>r.map(v=>'"'+String(v).replace(/"/g,'""')+'"').join(',')).join('\r\n'),'text/csv;charset=utf-8');
+ return '\ufeff'+lines.map(r=>r.map(v=>'"'+String(v).replace(/"/g,'""')+'"').join(',')).join('\r\n');
 }
+async function exportJson(){
+ const data=JSON.stringify({version:2,exportedAt:new Date().toISOString(),settings,categories,products},null,2);
+ await saveDeviceFile('markaz-sharaf-backup.json','application/json',bytesToBase64(new TextEncoder().encode(data)));
+}
+function exportCsv(){download('markaz-sharaf-prices.csv',csvContent(),'text/csv;charset=utf-8');toast('تم تجهيز ملف CSV المتوافق مع Excel');}
 
 let importedRows=[];
 function loadScript(src){
@@ -367,10 +398,10 @@ function renderImportRows(){
    '<td><input class="import-name" data-import-name="'+i+'" value="'+esc(r.name)+'"><small class="import-comparison">النص المقروء: '+esc(r.rawName||r.name)+' · '+esc(r.sourceImage||'')+'</small></td>'+
    '<td><input class="import-price" data-import-price="'+i+'" type="number" min="0.01" step="0.01" value="'+esc(r.price)+'"></td>'+
    '<td><select class="import-match" data-import-match="'+i+'">'+options+'</select><small class="import-comparison '+confidenceClass+'">'+confidenceText+' · '+Math.round(r.confidence)+'٪<br>'+status+'</small></td>'+
-   '<td class="import-row-actions"><button type="button" class="import-edit-add" data-import-apply-row="'+i+'">تعديل وإضافة</button><button type="button" class="import-remove" data-import-remove="'+i+'" aria-label="حذف النتيجة">×</button></td></tr>';
+   '<td class="import-row-actions"><button type="button" class="import-edit-add" data-import-apply-row="'+i+'">حفظ تعديل الصنف</button><button type="button" class="import-remove" data-import-remove="'+i+'" aria-label="حذف النتيجة">×</button></td></tr>';
  }).join('');
  $('importExactBtn').disabled=!exactCount;
- $('importExactBtn').textContent='إضافة الأصناف المتطابقة تماماً ('+exactCount+')';
+ $('importExactBtn').textContent='إضافة المطابقة تماماً وتحديث الأسعار ('+exactCount+')';
  $('importStatus').textContent='المتبقي للمراجعة '+importedRows.length+' نتيجة: '+exactCount+' مطابقة تماماً، '+similarCount+' متشابهة تحتاج اختياراً، و'+lowCount+' قراءة منخفضة الثقة. إضافة المطابقات لا تحذف بقية النتائج.';
 }
 function applyImported(mode='all',rowIndex=null){
@@ -378,15 +409,15 @@ function applyImported(mode='all',rowIndex=null){
  let updated=0,added=0,skipped=0;
  const remaining=[];
  importedRows.forEach((r,i)=>{
-  const exactOnly=mode==='exact',single=mode==='single'&&i===rowIndex,bulk=mode==='all'||mode==='new';
+  const exactOnly=mode==='exact',single=mode==='single'&&i===rowIndex,bulk=mode==='all'||mode==='new'||mode==='selected';
   if(mode==='single'&&!single){remaining.push(r);return;}
   if(!bulk&&!exactOnly&&!single){remaining.push(r);return;}
-  if(!r.checked||!r.name||!Number.isFinite(r.price)||r.price<=0){skipped++;remaining.push(r);return;}
+  if((mode!=='all'&&mode!=='exact'&&!r.checked)||!r.name||!Number.isFinite(r.price)||r.price<=0){skipped++;remaining.push(r);return;}
   const found=findProductMatches(r.name),selected=String(r.selectedMatchId||'');
   if(exactOnly&&!found.exact){remaining.push(r);return;}
   const selectedProduct=selected&&selected!=='new_confirmed'?products.find(p=>String(p.id)===selected):null;
   const selectionIsValid=selectedProduct&&(String(found.exact?.id||'')===selected||found.similar.some(x=>String(x.product.id)===selected));
-  const match=exactOnly?found.exact:(selectionIsValid?selectedProduct:(!selected?found.exact:null));
+  const match=exactOnly?found.exact:(found.exact|| (selectionIsValid?selectedProduct:null));
   if(match){
    if(mode==='new'){skipped++;remaining.push(r);return;}
    match.priceNew=r.price;updated++;return;
@@ -441,11 +472,21 @@ function ocrQuality(result){
  return rows.length*100+avg-low*25;
 }
 async function makeOcrWorker(){
- await loadScript('https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js');
+ const bundled=window.MARKAZ_OCR_BUNDLED===true;
+ const script=bundled?'./assets/tesseract/tesseract.min.js':'https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js';
+ await loadScript(script);
  if(!window.Tesseract?.createWorker)throw new Error('OCR engine unavailable');
- return window.Tesseract.createWorker('ara+eng',1,{logger:m=>{
+ const options={logger:m=>{
   if(m.status==='recognizing text')$('importStatus').textContent='تحليل الصورة: '+Math.round((m.progress||0)*100)+'٪';
- }});
+ }};
+ if(bundled){
+  options.workerPath='./assets/tesseract/worker.min.js';
+  options.corePath='./assets/tesseract/core';
+  options.langPath='./assets/tesseract/lang';
+  options.gzip=false;
+  options.workerBlobURL=false;
+ }
+ return window.Tesseract.createWorker('ara+eng',1,options);
 }
 async function recognizeCanvas(worker,canvas,sourceImage,pageMode){
  const T=window.Tesseract;
@@ -463,7 +504,7 @@ function shouldRetryOcr(result){
 async function startImageImport(files){
  const selected=Array.from(files||[]).filter(file=>file&&file.type.startsWith('image/'));
  if(!selected.length)return;
- openDialog('importDialog');$('importStatus').textContent='جارٍ تحميل قارئ العربية الاحترافي…';$('importRows').innerHTML='';
+ openDialog('importDialog');$('importStatus').textContent=window.MARKAZ_OCR_BUNDLED===true?'جارٍ تشغيل قارئ العربية المدمج محلياً…':'جارٍ تحميل قارئ العربية عبر الإنترنت…';$('importRows').innerHTML='';
  let worker=null;
  try{
   worker=await makeOcrWorker();
@@ -484,7 +525,7 @@ async function startImageImport(files){
   collected.forEach(row=>addImported(row.name,row.price,{rawName:row.rawName,confidence:row.confidence,sourceImage:row.sourceImage,rowNumber:row.rowIndex}));
   renderImportRows();
   if(!importedRows.length)$('importStatus').textContent='لم نتمكن من تحديد خلايا أسعار موثوقة. جرّب صورة أوضح أو ملف Excel/CSV.';
- }catch(e){console.error(e);$('importStatus').textContent='تعذر تشغيل القارئ. تحقق من اتصال الإنترنت ثم أعد المحاولة.';}
+ }catch(e){console.error(e);$('importStatus').textContent=window.MARKAZ_OCR_BUNDLED===true?'تعذر تشغيل القارئ العربي المدمج. أعد المحاولة أو أرسل صورة أوضح.':'تعذر تشغيل القارئ. تحقق من اتصال الإنترنت ثم أعد المحاولة.';}
  finally{if(worker)try{await worker.terminate();}catch(e){console.warn(e);}}
 }
 async function nativePdfWords(page,content){
@@ -556,21 +597,33 @@ async function startDocumentImport(file){
 async function exportExcel(){
  try{
   await loadScript('https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js');
+  if(!window.XLSX?.utils)throw new Error('مكتبة Excel غير متاحة');
   const rows=[['اسم الصنف','السعر القديم (ل.س)','السعر الجديد (ل.ج)','USD ($)','القسم','المصدر'],...products.map(p=>[p.name,priceOld(p),priceNew(p),Number(priceUsd(p).toFixed(4)),p.category,p.source||''])];
-  const wb=window.XLSX.utils.book_new();window.XLSX.utils.book_append_sheet(wb,window.XLSX.utils.aoa_to_sheet(rows),'الأسعار');window.XLSX.writeFile(wb,'markaz-sharaf-prices.xlsx');
- }catch(e){console.error(e);exportCsv();toast('تم تصدير CSV المتوافق مع Excel بدلاً من XLSX');}
+  const wb=window.XLSX.utils.book_new();
+  window.XLSX.utils.book_append_sheet(wb,window.XLSX.utils.aoa_to_sheet(rows),'الأسعار');
+  const base64=window.XLSX.write(wb,{bookType:'xlsx',type:'base64'});
+  await saveDeviceFile('Markaz-Sharaf-Prices.xlsx','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',base64);
+ }catch(e){console.error(e);toast('تعذر إنشاء Excel. تحقق من الإنترنت ثم أعد المحاولة.');}
 }
-function exportPdf(){
- const rows=products.map((p,i)=>'<tr><td>'+(i+1)+'</td><td>'+esc(p.name)+'</td><td>'+fmt(priceOld(p),0)+'</td><td>'+fmt(priceNew(p),0)+'</td><td>'+fmt(priceUsd(p),3)+'</td></tr>').join('');
- const w=window.open('','_blank');if(!w){toast('اسمح بفتح نافذة الطباعة لتصدير PDF');return;}
- w.document.write('<!doctype html><html lang="ar" dir="rtl"><meta charset="utf-8"><title>أسعار مركز شرف</title><style>body{font-family:Tahoma,Arial;padding:20px;color:#111}h2{text-align:center}table{width:100%;border-collapse:collapse}td,th{border:1px solid #777;padding:7px;text-align:center}th{background:#eee}@media print{button{display:none}}</style><h2>مركز شرف — قائمة الأسعار</h2><p>سعر الدولار: '+fmt(settings.rate)+' ل.ج</p><table><thead><tr><th>#</th><th>اسم الصنف</th><th>قديم</th><th>جديد</th><th>USD</th></tr></thead><tbody>'+rows+'</tbody></table><script>window.onload=()=>window.print()<\\/script></html>');
- w.document.close();
+async function exportPdf(){
+ let root;
+ try{
+  await loadScript('https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js');
+  if(typeof window.html2pdf!=='function')throw new Error('PDF engine unavailable');
+  root=document.createElement('div');root.dir='rtl';root.lang='ar';
+  root.style.cssText='position:fixed;left:-10000px;top:0;width:1100px;padding:28px;background:#fff;color:#111;font-family:Tahoma,Arial,sans-serif;';
+  const rows=products.map((p,i)=>'<tr><td>'+(i+1)+'</td><td>'+esc(p.name)+'</td><td>'+fmt(priceOld(p),0)+'</td><td>'+fmt(priceNew(p),0)+'</td><td>'+fmt(priceUsd(p),3)+'</td></tr>').join('');
+  root.innerHTML='<h2 style="text-align:center">مركز شرف — قائمة الأسعار</h2><p>سعر الدولار: '+fmt(settings.rate)+' ل.ج · عدد الأصناف: '+products.length+'</p><table style="width:100%;border-collapse:collapse;font-size:12px"><thead><tr><th style="background:#eee">#</th><th style="background:#eee">اسم الصنف</th><th style="background:#eee">السعر القديم</th><th style="background:#eee">السعر الجديد</th><th style="background:#eee">USD</th></tr></thead><tbody>'+rows+'</tbody></table>';
+  document.body.appendChild(root);
+  const pdf=await window.html2pdf().set({margin:8,image:{type:'jpeg',quality:.96},html2canvas:{scale:2,useCORS:true,backgroundColor:'#ffffff'},jsPDF:{unit:'mm',format:'a4',orientation:'landscape'}}).from(root).toPdf().get('pdf');
+  const data=pdf.output('datauristring').split(',')[1];if(!data)throw new Error('PDF output empty');
+  await saveDeviceFile('Markaz-Sharaf-Prices.pdf','application/pdf',data);
+ }catch(e){console.error(e);toast('تعذر إنشاء PDF. أعد المحاولة بعد توفر مكتبة التصدير.');}
+ finally{root?.remove();}
 }
 async function sharePrices(){
- const csv='\ufeff'+[['الاسم','السعر القديم','السعر الجديد','USD','القسم'],...products.map(p=>[p.name,priceOld(p),priceNew(p),priceUsd(p).toFixed(3),p.category])].map(r=>r.map(v=>'"'+String(v).replace(/"/g,'""')+'"').join(',')).join('\r\n');
- const file=new File([csv],'markaz-sharaf-prices.csv',{type:'text/csv;charset=utf-8'});
- if(navigator.share&&(!navigator.canShare||navigator.canShare({files:[file]}))){try{await navigator.share({title:'قائمة أسعار مركز شرف',text:'قائمة الأسعار الحالية',files:[file]});return;}catch(e){if(e.name==='AbortError')return;}}
- download(file.name,csv,file.type);toast('تم تجهيز ملف الأسعار للمشاركة');
+ try{await shareDeviceFile('Markaz-Sharaf-Prices.csv','text/csv;charset=utf-8',bytesToBase64(new TextEncoder().encode(csvContent())));}
+ catch(e){console.error(e);toast('تعذر تجهيز ملف المشاركة');}
 }
 
 function importBackup(f){
@@ -761,7 +814,7 @@ function wire(){
  $('darkModeBtn').onclick=()=>setTheme('dark');
  $('lightModeBtn').onclick=()=>setTheme('light');
  $('exportBtn').onclick=exportJson;$('exportCsvBtn').onclick=exportCsv;
- $('exportExcelBtn').onclick=exportExcel;$('exportPdfBtn').onclick=exportPdf;$('sharePricesBtn').onclick=sharePrices;
+ $('exportExcelBtn').onclick=exportExcel;$('exportPdfBtn').onclick=exportPdf;$('sharePricesBtn').onclick=sharePrices;$('exportJsonQuickBtn').onclick=exportJson;$('savePricesBtn').onclick=exportJson;
  $('importBtn').onclick=()=>$('backupInput').click();
  $('backupInput').onchange=e=>e.target.files[0]&&importBackup(e.target.files[0]);
  $('resetBtn').onclick=()=>{
@@ -790,7 +843,8 @@ function wire(){
  $('documentInput').onchange=e=>{const file=e.target.files[0];if(file)startDocumentImport(file);e.target.value='';};
  $('closeImport').onclick=()=>dismissDialog('importDialog');
  $('cancelImport').onclick=()=>dismissDialog('importDialog');
- $('applyImported').onclick=()=>applyImported('all');
+ $('applyAllImported').onclick=()=>applyImported('all');
+ $('applyImported').onclick=()=>applyImported('selected');
  $('importAllNew').onclick=()=>applyImported('new');
  $('importExactBtn').onclick=()=>applyImported('exact');
  $('importRows').addEventListener('click',e=>{
@@ -803,11 +857,6 @@ function wire(){
   const s=e.target.closest('[data-import-match]');if(!s)return;
   const i=Number(s.dataset.importMatch);if(importedRows[i])importedRows[i].selectedMatchId=s.value;
  });
- $('exportExcelBtn').onclick=exportExcel;
- $('exportPdfBtn').onclick=exportPdf;
- $('exportJsonQuickBtn').onclick=exportJson;
- $('savePricesBtn').onclick=exportJson;
- $('sharePricesBtn').onclick=sharePrices;
  $('menuBtn').onclick=()=>switchView('home');
  document.querySelectorAll('dialog').forEach(d=>d.addEventListener('cancel',e=>{e.preventDefault();dismissDialog(d.id);}));
  window.addEventListener('keydown',e=>{if(e.key==='Escape'){const top=dialogStack[dialogStack.length-1];if(top){e.preventDefault();dismissDialog(top);}}});
