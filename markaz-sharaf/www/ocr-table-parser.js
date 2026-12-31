@@ -72,6 +72,9 @@
   }
   function findNumericColumns(rows,medianHeight,imageWidth){
     const entries=[];
+    // Prices may sit between the two adjacent text blocks of a two-sided catalogue.
+    // Keep that geometry signal, but do not discard a repeated numeric column solely
+    // because text happens to be close on both sides of its cell.
     const nearLimit=Math.max(26,medianHeight*5);
     rows.forEach((row,rowIndex)=>row.words.forEach(item=>{
       if(!isNumberWord(item.text))return;
@@ -93,15 +96,26 @@
     }
     const maxRows=Math.max(...clusters.map(c=>c.rows.size));
     const minRows=Math.max(2,Math.ceil(maxRows*0.32));
-    let candidates=clusters.filter(c=>c.rows.size>=minRows);
-    if(!candidates.length)candidates=clusters.slice().sort((a,b)=>b.rows.size-a.rows.size).slice(0,Math.min(2,clusters.length));
-    candidates=candidates.map(cluster=>{
-      const embeddedRatio=cluster.entries.filter(x=>x.embedded).length/cluster.entries.length;
-      return {...cluster,embeddedRatio};
-    }).filter(cluster=>cluster.embeddedRatio<0.42);
-    candidates.sort((a,b)=>b.rows.size-a.rows.size||a.cx-b.cx);
-    // Product/variant codes embedded between words are text, not price columns.
-    return candidates.slice(0,2).map(c=>({cx:c.cx,rows:c.rows.size,tolerance}));
+    const candidates=clusters.filter(c=>c.rows.size>=minRows).map(cluster=>({
+      ...cluster,
+      embeddedRatio:cluster.entries.filter(x=>x.embedded).length/cluster.entries.length
+    }));
+    const selected=candidates.filter(c=>c.embeddedRatio<0.42)
+      .sort((a,b)=>b.rows.size-a.rows.size||a.cx-b.cx);
+    // If a second column is consistently present in most table rows, retain it even
+    // when it is visually between the two product-name blocks. Sporadic model/weight
+    // numbers remain excluded because they do not repeat across enough rows.
+    if(selected.length<2){
+      const fallback=candidates.filter(c=>c.embeddedRatio>=0.42&&
+        c.rows.size>=Math.max(minRows,Math.ceil(maxRows*0.55)))
+        .sort((a,b)=>b.rows.size-a.rows.size||a.cx-b.cx);
+      for(const candidate of fallback){
+        if(selected.length>=2)break;
+        if(!selected.some(x=>Math.abs(x.cx-candidate.cx)<=tolerance))selected.push(candidate);
+      }
+    }
+    selected.sort((a,b)=>a.cx-b.cx);
+    return selected.slice(0,2).map(c=>({cx:c.cx,rows:c.rows.size,tolerance}));
   }
   function groupTextSegments(items,medianHeight){
     if(!items.length)return [];
@@ -184,5 +198,14 @@
     const averageConfidence=extracted.length?extracted.reduce((n,x)=>n+x.confidence,0)/extracted.length:0;
     return {rows:extracted,stats:{wordCount:words.length,rowCount:rows.length,priceColumns:columns.length,averageConfidence:Math.round(averageConfidence*10)/10}};
   }
-  return {extract,parsePrice,normalizeWord};
+  function needsRetry(result,imageHeight,imageWidth){
+    const rows=result&&Array.isArray(result.rows)?result.rows:[];
+    const confidence=Number(result&&result.stats&&result.stats.averageConfidence)||0;
+    const h=Number(imageHeight)||0,w=Number(imageWidth)||0;
+    const columns=Math.max(1,Math.min(2,Number(result&&result.stats&&result.stats.priceColumns)||1));
+    const portrait=w>0&&h/w>=1.25;
+    const minimumRows=portrait?Math.min(40,Math.max(8,Math.ceil(h/110)*columns*0.65)):8;
+    return rows.length<minimumRows||confidence<65;
+  }
+  return {extract,parsePrice,normalizeWord,needsRetry};
 });

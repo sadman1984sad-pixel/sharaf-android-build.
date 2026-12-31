@@ -48,3 +48,32 @@ test('does not fabricate a product when no price cell exists',()=>{
  const result=parser.extract({words:[makeWord('مزايا',10,60,10,0),makeWord('بحريني',70,130,10,1)]},150);
  assert.equal(result.rows.length,0);
 });
+
+test('keeps the central price column when it is close to text on both sides',()=>{
+ const words=[];
+ for(let r=0;r<12;r++){
+  const y=20+r*32;
+  const row=[
+   makeWord('450',4,48,y,0),
+   makeWord('صنف',90,145,y,1),
+   makeWord('يسار',150,335,y,2),
+   makeWord('575',340,385,y,3),
+   makeWord('صنف',405,470,y,4),
+   makeWord('يمين',475,600,y,5)
+  ];
+  words.push(...row);
+ }
+ const result=parser.extract({words},650);
+ assert.equal(result.stats.priceColumns,2);
+ assert.equal(result.rows.length,24);
+ assert.deepEqual(result.rows.slice(0,2).map(x=>x.price),[450,575]);
+ assert.ok(result.rows.some(x=>x.name.includes('يسار')));
+ assert.ok(result.rows.some(x=>x.name.includes('يمين')));
+});
+
+test('retries low-yield OCR on tall price sheets despite high confidence',()=>{
+ const few={rows:Array.from({length:2},()=>({confidence:95})),stats:{averageConfidence:95,priceColumns:2}};
+ const enough={rows:Array.from({length:45},()=>({confidence:90})),stats:{averageConfidence:90,priceColumns:2}};
+ assert.equal(parser.needsRetry(few,3686,1658),true);
+ assert.equal(parser.needsRetry(enough,3686,1658),false);
+});

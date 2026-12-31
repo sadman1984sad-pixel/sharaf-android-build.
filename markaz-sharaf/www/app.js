@@ -623,10 +623,11 @@ async function recognizeCanvas(worker,canvas,sourceImage,pageMode){
  const parsed=window.MarkazOcrParser.extract(result.data,canvas.width);
  return {...parsed,rawText:result.data.text||'',mode,sourceImage};
 }
-function shouldRetryOcr(result){
+function shouldRetryOcr(result,imageHeight,imageWidth){
+ if(window.MarkazOcrParser?.needsRetry)return window.MarkazOcrParser.needsRetry(result,imageHeight,imageWidth);
  const rows=result.rows||[];
  const confidence=Number(result.stats?.averageConfidence)||0;
- return rows.length===0||rows.length===1||confidence<55;
+ return rows.length<8||confidence<65;
 }
 async function startImageImport(files){
  const selected=Array.from(files||[]).filter(file=>file&&file.type.startsWith('image/'));
@@ -640,10 +641,14 @@ async function startImageImport(files){
    $('importStatus').textContent='تجهيز الصورة '+(i+1)+' من '+selected.length+'…';
    const variants=await imageVariants(selected[i]);
    let best=await recognizeCanvas(worker,variants.gray,selected[i].name,window.Tesseract.PSM?.SINGLE_BLOCK||6);
-   if(shouldRetryOcr(best)){
-    $('importStatus').textContent='الصورة '+(i+1)+': القراءة الأولية غير كافية؛ جارٍ تحسين الجزء المقروء فقط…';
-    const retry=await recognizeCanvas(worker,makeBinaryVariant(variants.gray),selected[i].name,window.Tesseract.PSM?.SPARSE_TEXT||11);
-    if(ocrQuality(retry)>ocrQuality(best))best=retry;
+   if(shouldRetryOcr(best,variants.height,variants.width)){
+    $('importStatus').textContent='الصورة '+(i+1)+': عدد الصفوف المقروءة قليل؛ جارٍ فحص الجدول بوضع النص المتناثر…';
+    const sparseMode=window.Tesseract.PSM?.SPARSE_TEXT||11;
+    const sparseGray=await recognizeCanvas(worker,variants.gray,selected[i].name,sparseMode);
+    if(ocrQuality(sparseGray)>ocrQuality(best))best=sparseGray;
+    $('importStatus').textContent='الصورة '+(i+1)+': جارٍ تحسين التباين والتحقق من العمودين…';
+    const sparseBinary=await recognizeCanvas(worker,makeBinaryVariant(variants.gray),selected[i].name,sparseMode);
+    if(ocrQuality(sparseBinary)>ocrQuality(best))best=sparseBinary;
    }
    best.rows.forEach(row=>collected.push({...row,sourceImage:selected[i].name}));
    $('importStatus').textContent='تم تحليل '+(i+1)+' من '+selected.length+' صور…';
