@@ -623,10 +623,10 @@ async function recognizeCanvas(worker,canvas,sourceImage,pageMode){
  const parsed=window.MarkazOcrParser.extract(result.data,canvas.width);
  return {...parsed,rawText:result.data.text||'',mode,sourceImage};
 }
-function shouldRetryOcr(result){
+function shouldRetryOcr(result,imageHeight,imageWidth){
+ if(window.MarkazOcrParser?.needsRetry)return window.MarkazOcrParser.needsRetry(result,imageHeight,imageWidth);
  const rows=result.rows||[];
  const confidence=Number(result.stats?.averageConfidence)||0;
- // Two or three recognized rows from a tall price sheet are not a successful scan.
  return rows.length<8||confidence<65;
 }
 async function startImageImport(files){
@@ -641,7 +641,7 @@ async function startImageImport(files){
    $('importStatus').textContent='تجهيز الصورة '+(i+1)+' من '+selected.length+'…';
    const variants=await imageVariants(selected[i]);
    let best=await recognizeCanvas(worker,variants.gray,selected[i].name,window.Tesseract.PSM?.SINGLE_BLOCK||6);
-   if(shouldRetryOcr(best)){
+   if(shouldRetryOcr(best,variants.height,variants.width)){
     $('importStatus').textContent='الصورة '+(i+1)+': عدد الصفوف المقروءة قليل؛ جارٍ فحص الجدول بوضع النص المتناثر…';
     const sparseMode=window.Tesseract.PSM?.SPARSE_TEXT||11;
     const sparseGray=await recognizeCanvas(worker,variants.gray,selected[i].name,sparseMode);
