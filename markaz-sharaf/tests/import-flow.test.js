@@ -111,13 +111,15 @@ test('Arabic-Indic digits in OCR names normalize and exact matches update the ex
 });
 
 test('OCR starts with one pass and escalates low-yield scans using sparse-text retries', () => {
-  const recognize = appSource.match(/async function recognizeCanvas\\([\\s\\S]*?\\n\\}/);
-  assert.ok(recognize);
-  assert.equal((recognize[0].match(/worker\\.recognize\\(/g) || []).length, 1);
-  assert.match(appSource, /if\\(shouldRetryOcr\\(best,variants\\.height,variants\\.width\\)\\)/);
-  assert.match(appSource, /const sparseGray=await recognizeCanvas\\(worker,variants\\.gray/);
-  assert.match(appSource, /const sparseBinary=await recognizeCanvas\\(worker,makeBinaryVariant\\(variants\\.gray\\)/);
-  assert.match(appSource, /MarkazOcrParser\\?\\.needsRetry/);
+  const recognizeStart = appSource.indexOf('async function recognizeCanvas(');
+  const recognizeEnd = appSource.indexOf('\n}', recognizeStart);
+  assert.ok(recognizeStart >= 0 && recognizeEnd > recognizeStart);
+  const recognize = appSource.slice(recognizeStart, recognizeEnd);
+  assert.equal(recognize.split('worker.recognize(').length - 1, 1);
+  assert.ok(appSource.includes('shouldRetryOcr(best,variants.height,variants.width)'));
+  assert.ok(appSource.includes('const sparseGray=await recognizeCanvas(worker,variants.gray'));
+  assert.ok(appSource.includes('const sparseBinary=await recognizeCanvas(worker,makeBinaryVariant(variants.gray)'));
+  assert.ok(appSource.includes('MarkazOcrParser?.needsRetry'));
   assert.equal((appSource.match(/function applyImported\\(/g) || []).length, 1,
     'a legacy duplicate handler must not override the staged review handler');
 });;
