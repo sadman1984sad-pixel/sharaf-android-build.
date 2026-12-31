@@ -706,7 +706,6 @@ async function startImageImport(files){
  openDialog('importDialog');$('importStatus').textContent=window.MARKAZ_OCR_BUNDLED===true?'جارٍ تشغيل قارئ العربية المدمج محلياً…':'جارٍ تحميل قارئ العربية عبر الإنترنت…';$('importRows').innerHTML='';
  let worker=null;
  try{
-  worker=await makeOcrWorker();
   const collected=[];
   for(let i=0;i<selected.length;i++){
    $('importStatus').textContent='تجهيز الصورة '+(i+1)+' من '+selected.length+'…';
@@ -720,7 +719,7 @@ async function startImageImport(files){
       const price=item.price_value===null?NaN:Number(item.price_value);
       if(!name||!Number.isFinite(price)||price<=0){unreadable++;return;}
       const confidence=Math.max(0,Math.min(100,Number(item.confidence||0)*100));
-      collected.push({name,rawName:item.raw_text||name,price,confidence,sourceImage:selected[i].name,sourceEngine:'تحليل بصري ذكي',rowIndex:item.row_index||index+1});
+      collected.push({name,rawName:item.raw_text||name,price,confidence,sourceImage:selected[i].name,sourceEngine:'تحليل بصري ذكي · '+(item.table_side==='right'?'العمود الأيمن':item.table_side==='left'?'العمود الأيسر':item.table_side==='center'?'الوسط':'موضع غير محدد'),rowIndex:item.row_index||index+1});
       accepted++;
      });
      if(accepted){
@@ -733,6 +732,7 @@ async function startImageImport(files){
      $('importStatus').textContent='تعذر التحليل البصري؛ جارٍ استخدام قارئ OCR المحلي للصورة '+(i+1)+'…';
     }
    }
+   if(!worker)worker=await makeOcrWorker();
    const variants=await imageVariants(selected[i]);
    let best=await recognizeCanvas(worker,variants.gray,selected[i].name,window.Tesseract.PSM?.SINGLE_BLOCK||6);
    if(shouldRetryOcr(best,variants.height,variants.width)){
@@ -748,7 +748,7 @@ async function startImageImport(files){
    $('importStatus').textContent='تم تحليل '+(i+1)+' من '+selected.length+' صور…';
   }
   importedRows=[];
-  collected.forEach(row=>addImported(row.name,row.price,{rawName:row.rawName,confidence:row.confidence,sourceImage:row.sourceImage,rowNumber:row.rowIndex}));
+  collected.forEach(row=>addImported(row.name,row.price,{rawName:row.rawName,confidence:row.confidence,sourceImage:row.sourceImage,sourceEngine:row.sourceEngine||'OCR محلي',rowNumber:row.rowIndex}));
   renderImportRows();
   if(!importedRows.length)$('importStatus').textContent='لم نتمكن من تحديد خلايا أسعار موثوقة. جرّب صورة أوضح أو ملف Excel/CSV.';
  }catch(e){console.error(e);$('importStatus').textContent=window.MARKAZ_OCR_BUNDLED===true?'تعذر تشغيل القارئ العربي المدمج. أعد المحاولة أو أرسل صورة أوضح.':'تعذر تشغيل القارئ. تحقق من اتصال الإنترنت ثم أعد المحاولة.';}
@@ -867,7 +867,7 @@ function importBackup(f){
      restoredImages++;
     }
    }
-   products=restoredProducts;categories=Array.isArray(d.categories)?d.categories:categories;settings={...settings,...(d.settings||{})};
+   products=restoredProducts;categories=Array.isArray(d.categories)?d.categories:categories;const savedVisionAccessToken=settings.visionAccessToken||'';settings={...settings,...(d.settings||{}),visionAccessToken:savedVisionAccessToken};
    save();init();
    toast(Array.isArray(d.images)?'تم استيراد النسخة الاحتياطية مع '+restoredImages+' صورة':'تم استيراد النسخة الاحتياطية');
   }catch(error){console.error(error);toast('ملف النسخة الاحتياطية غير صالح أو تعذر استعادة الصور');}
