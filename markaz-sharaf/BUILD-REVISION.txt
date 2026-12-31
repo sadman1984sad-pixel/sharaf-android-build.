@@ -1,8 +1,11 @@
-Markaz Sharaf 0.2.9 — Online & Fully Bundled Arabic OCR Editions
+Markaz Sharaf 0.4.0 — Product Images & Safer Price Updates
 
-- Keeps the online OCR edition using the existing Tesseract.js CDN and first-use language download.
-- Adds a bundled edition that packages the Tesseract.js API, worker, all compatible LSTM core variants, and Arabic + English LSTM language data inside the APK.
-- The bundled edition uses only local OCR assets for image and scanned-PDF recognition; no model or OCR-engine download is required at runtime.
-- The import dialog identifies whether the installed edition uses online or bundled OCR.
-- Both APKs are built separately from the same application source and uploaded as separate GitHub Actions artifacts.
-- Preserves the image-review workflow, exact-match price updates, manual review and existing product data behavior.
+- Adds local product images from the device gallery and optional Wikimedia Commons search with visible attribution and license details.
+- Compresses and stores selected product images in IndexedDB so the images remain available offline on that device.
+- Displays product thumbnails in the home and prices tables.
+- Parses Arabic-Indic digits, Arabic separators, decimal commas, thousands separators and explicit old-SYP/new-SYP/USD currency labels.
+- Converts old Syrian pounds to new Syrian pounds at 100:1 and converts explicitly marked USD prices using the saved exchange rate.
+- Records product price changes with timestamps, source, and OCR confidence.
+- Shows old/new price differences and flags large changes; bulk imports now require explicit checked rows.
+- Refreshes Jihat's Syria-wide market average quietly when the stored market quote is older than 30 minutes, while preserving manually entered rates.
+- Product images are kept in local IndexedDB and are not embedded in JSON backups yet.
