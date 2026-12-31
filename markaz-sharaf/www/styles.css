@@ -395,3 +395,28 @@ body.light .gold-outline-btn{background:linear-gradient(145deg,#fff5d9,#f1dfb0);
 .import-preview .import-match{width:100%;white-space:normal}
 .import-row-actions{flex-wrap:wrap;white-space:normal}
 .import-edit-add{max-width:100%;white-space:normal}
+
+/* Product photo and price review */
+.product-thumb{position:relative;display:inline-flex;align-items:center;justify-content:center;flex:0 0 42px;width:42px;height:42px;border:1px solid #826a3c;border-radius:9px;overflow:hidden;background:linear-gradient(140deg,#28221a,#101419);color:#d8b65f}
+.product-thumb img{width:100%;height:100%;object-fit:contain;background:#fff}
+.product-thumb img[hidden],.product-image-preview img[hidden]{display:none}
+.product-thumb.has-image .product-thumb-placeholder{display:none}
+.product-thumb-placeholder{font-size:22px;line-height:1}
+.name-cell-wrap{align-items:center}
+.product-name-text{min-width:0;flex:1;overflow-wrap:anywhere}
+.product-image-editor{display:grid;gap:9px;padding:11px;border:1px solid #5d5038;border-radius:14px;background:rgba(210,174,99,.06)}
+.product-image-preview{width:112px;height:112px;margin:auto;border-radius:12px;border:1px dashed #9b824e;background:#11161b;display:flex;align-items:center;justify-content:center;overflow:hidden;color:#d6b85f;font-size:34px}
+.product-image-preview img{width:100%;height:100%;object-fit:contain;background:#fff}
+.product-image-actions{display:grid;grid-template-columns:1fr;gap:7px}
+.product-image-actions button{min-height:38px}
+.product-image-results{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;max-height:240px;overflow:auto}
+.product-image-result{min-width:0;border:1px solid #5d5038;border-radius:9px;background:#20262d;color:#f2e5c4;padding:5px;display:flex;flex-direction:column;gap:4px;text-align:center;cursor:pointer}
+.product-image-result img{width:100%;height:74px;object-fit:contain;background:#fff;border-radius:5px}
+.product-image-result small{font-size:8px;line-height:1.35;overflow-wrap:anywhere}
+.product-image-result em{font-size:7px;color:#9fc9b5;font-style:normal}
+.price-change-warning{background:rgba(180,62,62,.14)!important}
+.price-change-warning .import-comparison{color:#ffb1a8!important;font-weight:800}
+body.light .product-image-editor{background:#fffaf0;border-color:#ded1b5}
+body.light .product-image-preview{background:#fff}
+body.light .product-image-result{background:#fff;color:#333;border-color:#d6c9ad}
+@media(max-width:390px){.product-thumb{flex-basis:36px;width:36px;height:36px}.product-image-results{grid-template-columns:repeat(2,minmax(0,1fr))}}
