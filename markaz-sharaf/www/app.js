@@ -43,6 +43,9 @@ function init(){
  document.body.classList.toggle('light',settings.theme==='light');
  $('rateValue').textContent=fmt(settings.rate);
  $('settingsRate').value=settings.rate;
+ if($('visionEndpoint'))$('visionEndpoint').value=settings.visionEndpoint||'';
+ if($('visionAccessToken'))$('visionAccessToken').value=settings.visionAccessToken||'';
+ if($('visionEnabled'))$('visionEnabled').checked=!!settings.visionEnabled;
  renderAlphabet();renderCategories();renderTable();renderHome();renderStats();renderRateMeta();
  wire();
  if(settings.rateSource!=='manual'&&settings.rateLabel!=='إدخال يدوي'&&(!settings.rateFetchedAt||Date.now()-Number(settings.rateFetchedAt)>30*60*1000))refreshRates({silent:true});
@@ -457,7 +460,7 @@ function addImported(name,price,meta={}){
  if(duplicate){if(confidence>duplicate.confidence){duplicate.confidence=confidence;duplicate.rawName=rawName;}return;}
  const matched=found.exact||found.similar[0]?.product,changePercent=matched?priceChangePercent(priceNew(matched),price):0;
  importedRows.push({
-  name,rawName,price,confidence,sourceImage:meta.sourceImage||'',
+  name,rawName,price,confidence,sourceImage:meta.sourceImage||'',sourceEngine:meta.sourceEngine||'OCR محلي',
   sourceRow:meta.rowNumber||null,checked:confidence>=75&&changePercent<0.25,
   matchId:found.exact?.id||null,selectedMatchId:found.exact?String(found.exact.id):'',
   similar:found.similar,changePercent,largeChange:changePercent>=0.25
@@ -522,7 +525,7 @@ function renderImportRows(){
   const status=(r.matchId?'تطابق حرفي':candidates.length?'أسماء متشابهة — راجع الاختيار':'صنف جديد')+deltaText+(delta>=.25?' · تغيير كبير يحتاج تأكيداً':'');
   return '<tr class="'+(candidates.length?'similar-import':'')+(delta>=.25?' price-change-warning':'')+'">'+
    '<td><input type="checkbox" data-import-check="'+i+'" '+(r.checked?'checked':'')+'></td>'+
-   '<td><input class="import-name" data-import-name="'+i+'" value="'+esc(r.name)+'"><small class="import-comparison">النص المقروء: '+esc(r.rawName||r.name)+' · '+esc(r.sourceImage||'')+'</small></td>'+
+   '<td><input class="import-name" data-import-name="'+i+'" value="'+esc(r.name)+'"><small class="import-comparison">النص المقروء: '+esc(r.rawName||r.name)+' · '+esc(r.sourceImage||'')+' · '+esc(r.sourceEngine||'')+'</small></td>'+
    '<td><input class="import-price" data-import-price="'+i+'" type="number" min="0.01" step="0.01" value="'+esc(r.price)+'"></td>'+
    '<td><select class="import-match" data-import-match="'+i+'">'+options+'</select><small class="import-comparison '+confidenceClass+'">'+confidenceText+' · '+Math.round(r.confidence)+'٪<br>'+status+'</small></td>'+
    '<td class="import-row-actions"><button type="button" class="import-edit-add" data-import-apply-row="'+i+'">حفظ تعديل الصنف</button><button type="button" class="import-remove" data-import-remove="'+i+'" aria-label="حذف النتيجة">×</button></td></tr>';
@@ -648,6 +651,54 @@ function shouldRetryOcr(result,imageHeight,imageWidth){
  const confidence=Number(result.stats?.averageConfidence)||0;
  return rows.length<8||confidence<65;
 }
+function normalizeVisionEndpoint(value){
+ return String(value||'').trim().replace(/\\/+$/,'');
+}
+function saveVisionSettings(){
+ settings.visionEndpoint=normalizeVisionEndpoint($('visionEndpoint').value);
+ settings.visionAccessToken=$('visionAccessToken').value.trim();
+ settings.visionEnabled=$('visionEnabled').checked;
+ save();
+ $('visionConfigStatus').textContent=settings.visionEnabled?'تم حفظ الإعدادات. سيُستخدم التحليل البصري أولاً للصور الجديدة.':'تم حفظ الإعدادات. سيستخدم التطبيق قارئ OCR المحلي.';
+ toast('تم حفظ إعدادات القراءة البصرية');
+}
+function readImageDataUrl(file){
+ return new Promise((resolve,reject)=>{
+  const reader=new FileReader();
+  reader.onload=()=>typeof reader.result==='string'?resolve(reader.result):reject(new Error('تعذر تجهيز الصورة'));
+  reader.onerror=()=>reject(new Error('تعذر قراءة ملف الصورة'));
+  reader.readAsDataURL(file);
+ });
+}
+async function testVisionConnection(){
+ const endpoint=normalizeVisionEndpoint($('visionEndpoint').value),token=$('visionAccessToken').value.trim();
+ if(!endpoint||!token){$('visionConfigStatus').textContent='أدخل عنوان الخادم ورمز الوصول أولاً.';return;}
+ const button=$('testVisionConfigBtn');button.disabled=true;button.textContent='جارٍ الاختبار…';
+ try{
+  const response=await fetch(endpoint+'/health',{headers:{Authorization:'Bearer '+token},cache:'no-store'});
+  const data=await response.json().catch(()=>({}));
+  if(!response.ok||!data.ok)throw new Error(data.error||'HTTP '+response.status);
+  $('visionConfigStatus').textContent='الاتصال ناجح · نموذج الرؤية: '+(data.model||'جاهز')+'.';
+  toast('خادم القراءة البصرية متصل');
+ }catch(error){
+  console.error(error);$('visionConfigStatus').textContent='فشل الاتصال: '+(error.message||'تحقق من الرابط ورمز الوصول وإعداد CORS');
+ }finally{button.disabled=false;button.textContent='اختبار الاتصال';}
+}
+async function analyzeImageWithVision(file){
+ const endpoint=normalizeVisionEndpoint(settings.visionEndpoint);
+ if(!endpoint||!settings.visionAccessToken)throw new Error('إعدادات خادم الرؤية غير مكتملة');
+ const image=await readImageDataUrl(file);
+ if(image.length>10*1024*1024)throw new Error('حجم الصورة أكبر من 10 ميغابايت. قلّل حجم الصورة أو التقطها بدقة أقل قليلاً.');
+ const response=await fetch(endpoint+'/api/vision-read',{
+  method:'POST',
+  headers:{'Content-Type':'application/json','Authorization':'Bearer '+settings.visionAccessToken},
+  body:JSON.stringify({image,catalog:products.slice(0,350).map(p=>p.name)})
+ });
+ const data=await response.json().catch(()=>({}));
+ if(!response.ok)throw new Error(data.error||'تعذر تحليل الصورة عبر الخادم (HTTP '+response.status+')');
+ if(!Array.isArray(data.items))throw new Error('استجابة خادم الرؤية غير مكتملة');
+ return data;
+}
 async function startImageImport(files){
  const selected=Array.from(files||[]).filter(file=>file&&file.type.startsWith('image/'));
  if(!selected.length)return;
@@ -658,6 +709,29 @@ async function startImageImport(files){
   const collected=[];
   for(let i=0;i<selected.length;i++){
    $('importStatus').textContent='تجهيز الصورة '+(i+1)+' من '+selected.length+'…';
+   if(settings.visionEnabled&&settings.visionEndpoint&&settings.visionAccessToken){
+    try{
+     $('importStatus').textContent='تحليل الصورة بصرياً وقراءة الجدول كاملاً عبر الذكاء الاصطناعي ('+(i+1)+'/'+selected.length+')…';
+     const visual=await analyzeImageWithVision(selected[i]);
+     let accepted=0,unreadable=0;
+     visual.items.forEach((item,index)=>{
+      const name=String(item.product_name||'').trim();
+      const price=item.price_value===null?NaN:Number(item.price_value);
+      if(!name||!Number.isFinite(price)||price<=0){unreadable++;return;}
+      const confidence=Math.max(0,Math.min(100,Number(item.confidence||0)*100));
+      collected.push({name,rawName:item.raw_text||name,price,confidence,sourceImage:selected[i].name,sourceEngine:'تحليل بصري ذكي',rowIndex:item.row_index||index+1});
+      accepted++;
+     });
+     if(accepted){
+      $('importStatus').textContent='اكتمل التحليل البصري: '+accepted+' صنفاً من الصورة '+(i+1)+(unreadable?' · '+unreadable+' صفوف بلا سعر واضح أُبقيت خارج الاعتماد':'')+'.';
+      continue;
+     }
+     throw new Error('لم يعثر التحليل البصري على صفوف ذات أسعار واضحة');
+    }catch(visionError){
+     console.warn('Vision analysis unavailable; using local OCR fallback',visionError);
+     $('importStatus').textContent='تعذر التحليل البصري؛ جارٍ استخدام قارئ OCR المحلي للصورة '+(i+1)+'…';
+    }
+   }
    const variants=await imageVariants(selected[i]);
    let best=await recognizeCanvas(worker,variants.gray,selected[i].name,window.Tesseract.PSM?.SINGLE_BLOCK||6);
    if(shouldRetryOcr(best,variants.height,variants.width)){
@@ -980,6 +1054,8 @@ function wire(){
  $('rateDialog').querySelector('form').addEventListener('submit',e=>{if(e.submitter?.value==='cancel'){e.preventDefault();dismissDialog('rateDialog');}});
  $('quickSaveRate').onclick=e=>{e.preventDefault();if(saveRate($('quickRate').value,'manual'))dismissDialog('rateDialog');};
  $('saveRateBtn').onclick=()=>{if(saveRate($('settingsRate').value,'manual'))toast('تم حفظ السعر اليدوي');};
+ $('saveVisionConfigBtn').onclick=saveVisionSettings;
+ $('testVisionConfigBtn').onclick=testVisionConnection;
  $('addCategoryBtn').onclick=()=>{
   const n=$('newCategoryInput').value.trim();if(!n)return;
   if(categories.includes(n)){toast('هذا القسم موجود');return;}
