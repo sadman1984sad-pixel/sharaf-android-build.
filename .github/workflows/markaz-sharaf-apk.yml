@@ -14,6 +14,7 @@ on:
       - feature/backup-product-images-20261231
       - fix/ocr-multicolumn-import-20261231
       - fix/import-actions-state-20261231
+      - fix/import-queue-responsive-columns-20261231
     paths:
       - 'markaz-sharaf/**'
       - '.github/workflows/markaz-sharaf-apk.yml'
