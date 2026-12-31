@@ -19,7 +19,7 @@ test('product thumbnails hydrate asynchronously from IndexedDB',()=>{
 });
 
 test('service worker pre-caches the new offline product and price modules',()=>{
- assert.match(serviceWorker,/markaz-sharaf-v3/);
+ assert.match(serviceWorker,/markaz-sharaf-v4/);
  for(const asset of ['products.psv','price-utils.js','product-image-store.js','ocr-table-parser.js'])assert.ok(serviceWorker.includes(asset),asset);
 });
 
@@ -30,4 +30,12 @@ test('JSON backup exports product images and restores them on import',()=>{
  assert.match(app,/d\.images/);
  assert.match(app,/MarkazProductImages\?\.put/);
  assert.match(source,/async function getAll\(/);
+});
+
+test('AI vision settings are configured in the app without embedding OpenAI credentials',()=>{
+ for(const id of ['visionEndpoint','visionAccessToken','visionEnabled','saveVisionConfigBtn','testVisionConfigBtn'])assert.ok(html.includes(id),id);
+ assert.match(app,/analyzeImageWithVision/);
+ assert.match(app,/visionEnabled&&settings\.visionEndpoint&&settings\.visionAccessToken/);
+ assert.match(app,/delete backupSettings\.visionAccessToken/);
+ assert.match(app,/SHARAF_VISION_ACCESS_TOKEN/);
 });
