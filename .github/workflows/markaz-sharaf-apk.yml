@@ -11,6 +11,7 @@ on:
       - feature/professional-arabic-table-reader-20261229
       - fix/export-share-backup-20261229
       - feature/product-images-price-accuracy-20261231
+      - feature/backup-product-images-20261231
     paths:
       - 'markaz-sharaf/**'
       - '.github/workflows/markaz-sharaf-apk.yml'
