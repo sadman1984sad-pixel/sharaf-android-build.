@@ -539,7 +539,7 @@ function applyImported(mode='all',rowIndex=null){
   const match=exactOnly?found.exact:(found.exact|| (selectionIsValid?selectedProduct:null));
   if(match){
    if(mode==='new'){skipped++;remaining.push(r);return;}
-   setProductPrice(match,r.price,'استيراد من '+(r.sourceImage?'صورة':'مستند'),{confidence:r.confidence});updated++;return;
+   if(typeof setProductPrice==='function')setProductPrice(match,r.price,'استيراد من '+(r.sourceImage?'صورة':'مستند'),{confidence:r.confidence});else match.priceNew=r.price;updated++;return;
   }
   if(found.similar.length&&selected!=='new_confirmed'){skipped++;remaining.push(r);return;}
   products.push({id:Date.now()+added,name:r.name,priceNew:r.price,category:categoryOf(r.name),source:'مستورد من '+(r.sourceImage?'صورة':'مستند'),custom:true});added++;
