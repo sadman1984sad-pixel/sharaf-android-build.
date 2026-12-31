@@ -75,7 +75,7 @@
 <p class="muted">عند تفعيلها، يرسل التطبيق صورة القائمة إلى خادمك الآمن لتحليل الجدول بصرياً وقراءة اسم كل صنف وسعره. يبقى قارئ OCR المحلي بديلاً عند تعذر الاتصال. لا تُحدّث الأسعار تلقائياً قبل مراجعتك.</p>
 <label class="field-label">عنوان خادم التحليل (Cloudflare Worker)<input id="visionEndpoint" type="url" inputmode="url" placeholder="https://your-worker.workers.dev" autocomplete="url"></label>
 <label class="field-label">رمز الوصول الخاص بخادمك<input id="visionAccessToken" type="password" autocomplete="off" placeholder="رمز الوصول الذي أعددته للخادم"></label>
-<label class="field-label"><input id="visionEnabled" type="checkbox"> تفعيل التحليل البصري الذكي عند استيراد الصور</label>
+<label class="vision-toggle"><input id="visionEnabled" type="checkbox"> تفعيل التحليل البصري الذكي عند استيراد الصور</label>
 <div class="button-line"><button type="button" class="add-btn" id="saveVisionConfigBtn">حفظ إعدادات القارئ الذكي</button><button type="button" class="outline-btn" id="testVisionConfigBtn">اختبار الاتصال</button></div>
 <p class="muted tiny" id="visionConfigStatus">يلزم إعداد خادم التحليل ومفتاح API على الخادم. لا تضع مفتاح OpenAI داخل التطبيق أو المستودع.</p>
 <a class="source-link" href="https://github.com/sadman1984sad-pixel/sharaf-android-build./tree/main/markaz-sharaf/vision-worker" target="_blank" rel="noopener">تعليمات إعداد خادم التحليل ↗</a>
