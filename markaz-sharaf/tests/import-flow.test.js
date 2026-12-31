@@ -122,7 +122,7 @@ test('OCR starts with one pass and escalates low-yield scans using sparse-text r
   assert.ok(appSource.includes('MarkazOcrParser?.needsRetry'));
   assert.equal((appSource.match(/function applyImported\\(/g) || []).length, 1,
     'a legacy duplicate handler must not override the staged review handler');
-});;
+});
 
 test('OCR worker supports both online and fully bundled local initialization', () => {
   assert.ok(appSource.includes('window.MARKAZ_OCR_BUNDLED===true'));
