@@ -13,6 +13,7 @@ on:
       - feature/product-images-price-accuracy-20261231
       - feature/backup-product-images-20261231
       - fix/ocr-multicolumn-import-20261231
+      - fix/import-actions-state-20261231
     paths:
       - 'markaz-sharaf/**'
       - '.github/workflows/markaz-sharaf-apk.yml'
@@ -123,18 +124,18 @@ jobs:
           APK="android/app/build/outputs/apk/debug/app-debug.apk"
           test -s "$APK"
           mkdir -p dist
-          cp "$APK" dist/Markaz-Sharaf-0.4.2-OCR-Online.apk
+          cp "$APK" dist/Markaz-Sharaf-0.4.3-OCR-Online.apk
           APKSIGNER="$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -n1)"
-          "$APKSIGNER" verify --verbose --print-certs dist/Markaz-Sharaf-0.4.2-OCR-Online.apk 2>&1 | tee dist/online-signature.txt
+          "$APKSIGNER" verify --verbose --print-certs dist/Markaz-Sharaf-0.4.3-OCR-Online.apk 2>&1 | tee dist/online-signature.txt
           ONLINE_CERT="$(awk 'tolower($0) ~ /certificate sha-256 digest/ {print $NF; exit}' dist/online-signature.txt)"
           test -n "$ONLINE_CERT"
           echo "Online signing certificate SHA-256: $ONLINE_CERT"
-          ls -lh dist/Markaz-Sharaf-0.4.2-OCR-Online.apk
+          ls -lh dist/Markaz-Sharaf-0.4.3-OCR-Online.apk
       - name: Upload online APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: markaz-sharaf-v0.4.2-ocr-online-apk
-          path: markaz-sharaf/dist/Markaz-Sharaf-0.4.2-OCR-Online.apk
+          name: markaz-sharaf-v0.4.3-ocr-online-apk
+          path: markaz-sharaf/dist/Markaz-Sharaf-0.4.3-OCR-Online.apk
           if-no-files-found: error
           retention-days: 14
       - name: Prepare bundled Arabic OCR assets
@@ -169,24 +170,24 @@ jobs:
           set -euo pipefail
           APK="android/app/build/outputs/apk/debug/app-debug.apk"
           test -s "$APK"
-          cp "$APK" dist/Markaz-Sharaf-0.4.2-OCR-Bundled.apk
+          cp "$APK" dist/Markaz-Sharaf-0.4.3-OCR-Bundled.apk
           unzip -l "$APK" | grep -q 'assets/public/assets/tesseract/tesseract.min.js'
           unzip -l "$APK" | grep -q 'assets/public/assets/tesseract/worker.min.js'
           unzip -l "$APK" | grep -q 'assets/public/assets/tesseract/lang/ara.traineddata$'
           unzip -l "$APK" | grep -q 'assets/public/assets/tesseract/lang/eng.traineddata$'
           unzip -l "$APK" | grep -q 'assets/public/assets/tesseract/core/tesseract-core-lstm.wasm.js'
           APKSIGNER="$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -n1)"
-          "$APKSIGNER" verify --verbose --print-certs dist/Markaz-Sharaf-0.4.2-OCR-Bundled.apk 2>&1 | tee dist/bundled-signature.txt
+          "$APKSIGNER" verify --verbose --print-certs dist/Markaz-Sharaf-0.4.3-OCR-Bundled.apk 2>&1 | tee dist/bundled-signature.txt
           ONLINE_CERT="$(awk 'tolower($0) ~ /certificate sha-256 digest/ {print $NF; exit}' dist/online-signature.txt)"
           BUNDLED_CERT="$(awk 'tolower($0) ~ /certificate sha-256 digest/ {print $NF; exit}' dist/bundled-signature.txt)"
           test -n "$ONLINE_CERT"
           test "$ONLINE_CERT" = "$BUNDLED_CERT"
           echo "Both APK variants share the same signing certificate: $ONLINE_CERT"
-          ls -lh dist/Markaz-Sharaf-0.4.2-OCR-*.apk
+          ls -lh dist/Markaz-Sharaf-0.4.3-OCR-*.apk
       - name: Upload bundled APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: markaz-sharaf-v0.4.2-ocr-bundled-apk
-          path: markaz-sharaf/dist/Markaz-Sharaf-0.4.2-OCR-Bundled.apk
+          name: markaz-sharaf-v0.4.3-ocr-bundled-apk
+          path: markaz-sharaf/dist/Markaz-Sharaf-0.4.3-OCR-Bundled.apk
           if-no-files-found: error
           retention-days: 14
