@@ -1,5 +1,5 @@
 name = "markaz-sharaf-vision"
-main = "worker.js"
+main = "worker.mjs"
 compatibility_date = "2026-12-31"
 workers_dev = true
 
