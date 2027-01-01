@@ -543,7 +543,7 @@ function renderImportRows(){
 }
 function applyImported(mode='all',rowIndex=null){
  captureImportInputs();
- let updated=0,added=0,skipped=0;
+ let updated=0,added=0,skipped=0,processed=0;
  const remaining=[];
  const nextId=()=>{let id=Date.now();while(products.some(p=>Number(p.id)===id))id++;return id;};
  importedRows.forEach((r,i)=>{
@@ -560,6 +560,7 @@ function applyImported(mode='all',rowIndex=null){
    if(!found.exact){remaining.push(r);return;}
    const changed=setProductPrice(found.exact,Number(r.price),'استيراد من '+(r.sourceImage?'صورة':'مستند'),{confidence:r.confidence});
    if(changed)updated++;
+   processed++;
    return;
   }
   if(mode==='new'){
@@ -571,6 +572,7 @@ function applyImported(mode='all',rowIndex=null){
   if(match){
    const changed=setProductPrice(match,Number(r.price),'استيراد من '+(r.sourceImage?'صورة':'مستند'),{confidence:r.confidence});
    if(changed)updated++;
+   processed++;
    return;
   }
   if(found.similar.length&&selected!=='new_confirmed'&&mode!=='all'){remaining.push(r);return;}
@@ -580,7 +582,7 @@ function applyImported(mode='all',rowIndex=null){
  if(mode==='exact'&&!updated&&!importedRows.some(r=>findProductMatches(r.name).exact)){
   toast('لا توجد أصناف مطابقة تماماً للتحديث');renderImportRows();return;
  }
- if(!updated&&!added){
+ if(!updated&&!added&&!processed){
   toast('لم تُنفذ أي إضافة. راجع تحديد الأصناف أو اختيار المطابقة.');renderImportRows();return;
  }
  importedRows=remaining;
