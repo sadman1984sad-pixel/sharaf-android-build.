@@ -6,7 +6,7 @@ const path = require('node:path');
 const root = path.join(__dirname, '..');
 const html = fs.readFileSync(path.join(root, 'www/index.html'), 'utf8');
 const css = fs.readFileSync(path.join(root, 'www/styles.css'), 'utf8');
-const workflow = fs.readFileSync(path.join(root, '../../.github/workflows/markaz-sharaf-apk.yml'), 'utf8');
+const workflow = fs.readFileSync(path.join(root, '../.github/workflows/markaz-sharaf-apk.yml'), 'utf8');
 const packageJson = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
 
 test('home screen shows latest products before the task buttons', () => {
