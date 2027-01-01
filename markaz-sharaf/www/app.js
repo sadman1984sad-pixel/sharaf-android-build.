@@ -451,7 +451,7 @@ function findProductMatches(name){
 }
 function addImported(name,price,meta={}){
  const rawName=String(meta.rawName??name??'').trim();
- name=String(name||'').replace(/\s+/g,' ').trim();
+ name=String(name||'').replace(/\\s+/g,' ').trim();
  price=Number(price);
  if(name.length<2||!Number.isFinite(price)||price<=0)return;
  const confidence=Number.isFinite(Number(meta.confidence))?Number(meta.confidence):100;
@@ -462,7 +462,7 @@ function addImported(name,price,meta={}){
  const matched=found.exact||found.similar[0]?.product,changePercent=matched?priceChangePercent(priceNew(matched),price):0;
  importedRows.push({
   name,rawName,price,confidence,sourceImage:meta.sourceImage||'',sourceEngine:meta.sourceEngine||'OCR محلي',
-  sourceRow:meta.rowNumber||null,checked:confidence>=75&&changePercent<0.25,
+  sourceRow:meta.rowNumber||null,checked:!!found.exact,
   matchId:found.exact?.id||null,selectedMatchId:found.exact?String(found.exact.id):'',
   similar:found.similar,changePercent,largeChange:changePercent>=0.25
  });
@@ -509,21 +509,24 @@ function captureImportInputs(){
  });
 }
 function renderImportRows(){
- const exactCount=importedRows.filter(r=>r.matchId).length;
- const similarCount=importedRows.filter(r=>!r.matchId&&(r.similar||[]).length).length;
+ const exactCount=importedRows.filter(r=>findProductMatches(r.name).exact).length;
+ const similarCount=importedRows.filter(r=>{const f=findProductMatches(r.name);return !f.exact&&f.similar.length>0;}).length;
+ const newCount=importedRows.length-exactCount-similarCount;
  const lowCount=importedRows.filter(r=>r.confidence<55).length;
+ const selectedCount=importedRows.filter(r=>r.checked).length;
  $('importRows').innerHTML=importedRows.map((r,i)=>{
-  const candidates=r.matchId?[{product:products.find(p=>p.id===r.matchId),score:1}].filter(x=>x.product):(r.similar||[]);
+  const found=findProductMatches(r.name);
+  const candidates=found.exact?[{product:found.exact,score:1}]:found.similar;
   const chosen=String(r.selectedMatchId||'');
   const options='<option value="">'+(candidates.length?'اختر صنفاً مطابقاً أو صنفاً مستقلاً':'صنف جديد — إضافة إلى القائمة')+'</option>'+
    candidates.map(x=>'<option value="'+x.product.id+'" '+(chosen===String(x.product.id)?'selected':'')+'>'+esc(x.product.name)+' · '+Math.round(x.score*100)+'٪ · '+fmt(priceNew(x.product),0)+'</option>').join('')+
-   (candidates.length?'<option value="new_confirmed">إضافة كصنف مستقل</option>':'');
+   (candidates.length?'<option value="new_confirmed" '+(chosen==='new_confirmed'?'selected':'')+'>إضافة كصنف مستقل</option>':'');
   const confidenceClass=r.confidence>=80?'confidence-high':r.confidence>=55?'confidence-mid':'confidence-low';
   const confidenceText=r.confidence>=80?'قراءة جيدة':r.confidence>=55?'تحتاج مراجعة':'قراءة غير مؤكدة';
-  const previewProduct=r.matchId?products.find(p=>p.id===r.matchId):(candidates.find(x=>String(x.product.id)===chosen)?.product||null);
+  const previewProduct=found.exact||candidates.find(x=>String(x.product.id)===chosen)?.product||null;
   const delta=previewProduct?priceChangePercent(priceNew(previewProduct),r.price):0;
   const deltaText=previewProduct?' · السابق '+fmt(priceNew(previewProduct),0)+' ل.ج · '+(r.price>=priceNew(previewProduct)?'+':'−')+fmt(Math.abs(r.price-priceNew(previewProduct)),0)+' ('+fmt(delta*100,0)+'٪)':'';
-  const status=(r.matchId?'تطابق حرفي':candidates.length?'أسماء متشابهة — راجع الاختيار':'صنف جديد')+deltaText+(delta>=.25?' · تغيير كبير يحتاج تأكيداً':'');
+  const status=(found.exact?'تطابق تام':candidates.length?'تشابه يحتاج اختياراً':'صنف جديد')+deltaText+(delta>=.25?' · تغيير كبير يحتاج تأكيداً':'');
   return '<tr class="'+(candidates.length?'similar-import':'')+(delta>=.25?' price-change-warning':'')+'">'+
    '<td><input type="checkbox" data-import-check="'+i+'" '+(r.checked?'checked':'')+'></td>'+
    '<td><input class="import-name" data-import-name="'+i+'" value="'+esc(r.name)+'"><small class="import-comparison">النص المقروء: '+esc(r.rawName||r.name)+' · '+esc(r.sourceImage||'')+' · '+esc(r.sourceEngine||'')+'</small></td>'+
@@ -533,48 +536,54 @@ function renderImportRows(){
  }).join('');
  $('importExactBtn').disabled=!exactCount;
  $('importExactBtn').textContent='إضافة المطابقة تماماً وتحديث الأسعار ('+exactCount+')';
- $('importStatus').textContent='المتبقي للمراجعة '+importedRows.length+' نتيجة: '+exactCount+' مطابقة تماماً، '+similarCount+' متشابهة تحتاج اختياراً، و'+lowCount+' قراءة منخفضة الثقة. إضافة المطابقات لا تحذف بقية النتائج.';
+ $('importAllNew').textContent='إضافة الأصناف الجديدة ('+newCount+')';
+ $('applyImported').textContent='إضافة المحدد ('+selectedCount+')';
+ $('toggleImportSelection').textContent=selectedCount===importedRows.length&&importedRows.length?'إلغاء تحديد الكل':'تحديد الكل';
+ $('importStatus').textContent='المتبقي للمراجعة '+importedRows.length+' نتيجة: '+exactCount+' مطابقة تامة محددة تلقائياً، '+similarCount+' متشابهة تحتاج اختياراً، '+newCount+' أصناف جديدة، و'+lowCount+' قراءة منخفضة الثقة.';
 }
 function applyImported(mode='all',rowIndex=null){
  captureImportInputs();
- let updated=0,added=0,skipped=0;
+ let updated=0,added=0,skipped=0,processed=0;
  const remaining=[];
  const nextId=()=>{let id=Date.now();while(products.some(p=>Number(p.id)===id))id++;return id;};
  importedRows.forEach((r,i)=>{
-  const isSingle=mode==='single'&&i===rowIndex;
-  if(mode==='single'&&!isSingle){remaining.push(r);return;}
+  if(mode==='single'&&i!==rowIndex){remaining.push(r);return;}
   if(mode==='selected'&&!r.checked){remaining.push(r);return;}
   if(!['all','selected','new','exact','single'].includes(mode)){remaining.push(r);return;}
   if(!r.name||!Number.isFinite(Number(r.price))||Number(r.price)<=0){skipped++;remaining.push(r);return;}
   const found=findProductMatches(r.name);
   const selected=String(r.selectedMatchId||'');
-  if(mode==='exact'&&!found.exact){remaining.push(r);return;}
-  const selectedProduct=selected&&selected!=='new_confirmed'
-   ?products.find(p=>String(p.id)===selected):null;
-  const selectedIsValid=!!selectedProduct&&(
-   String(found.exact?.id||'')===selected||
-   (found.similar||[]).some(x=>String(x.product.id)===selected)
-  );
+  const selectedProduct=selected&&selected!=='new_confirmed'?products.find(p=>String(p.id)===selected):null;
+  const selectedIsValid=!!selectedProduct&&(String(found.exact?.id||'')===selected||found.similar.some(x=>String(x.product.id)===selected));
   const match=found.exact||(selectedIsValid?selectedProduct:null);
-  if(match){
-   if(mode==='new'){skipped++;remaining.push(r);return;}
-   const changed=setProductPrice(match,Number(r.price),'استيراد من '+(r.sourceImage?'صورة':'مستند'),{confidence:r.confidence});
-   if(!changed){skipped++;remaining.push(r);return;}
-   updated++;return;
+  if(mode==='exact'){
+   if(!found.exact){remaining.push(r);return;}
+   const changed=setProductPrice(found.exact,Number(r.price),'استيراد من '+(r.sourceImage?'صورة':'مستند'),{confidence:r.confidence});
+   if(changed)updated++;
+   processed++;
+   return;
   }
-  if(mode==='exact'){remaining.push(r);return;}
-  const explicitlyNew=selected==='new_confirmed';
-  if((found.similar||[]).length&&!explicitlyNew){skipped++;remaining.push(r);return;}
-  products.push({
-   id:nextId(),name:r.name,priceNew:Number(r.price),category:categoryOf(r.name),
-   source:'مستورد من '+(r.sourceImage?'صورة':'مستند'),custom:true
-  });
+  if(mode==='new'){
+   if(found.exact){remaining.push(r);return;}
+   if(found.similar.length&&selected!=='new_confirmed'){remaining.push(r);return;}
+   products.push({id:nextId(),name:r.name,priceNew:Number(r.price),category:categoryOf(r.name),source:'مستورد من '+(r.sourceImage?'صورة':'مستند'),custom:true});
+   added++;return;
+  }
+  if(match){
+   const changed=setProductPrice(match,Number(r.price),'استيراد من '+(r.sourceImage?'صورة':'مستند'),{confidence:r.confidence});
+   if(changed)updated++;
+   processed++;
+   return;
+  }
+  if(found.similar.length&&selected!=='new_confirmed'&&mode!=='all'){remaining.push(r);return;}
+  products.push({id:nextId(),name:r.name,priceNew:Number(r.price),category:categoryOf(r.name),source:'مستورد من '+(r.sourceImage?'صورة':'مستند'),custom:true});
   added++;
  });
- if(!updated&&!added){
-  toast('لم تُنفذ أي إضافة: حدّد النتائج أولاً أو اختر المطابقة/إضافة كصنف مستقل');
-  renderImportRows();
-  return;
+ if(mode==='exact'&&!updated&&!importedRows.some(r=>findProductMatches(r.name).exact)){
+  toast('لا توجد أصناف مطابقة تماماً للتحديث');renderImportRows();return;
+ }
+ if(!updated&&!added&&!processed){
+  toast('لم تُنفذ أي إضافة. راجع تحديد الأصناف أو اختيار المطابقة.');renderImportRows();return;
  }
  importedRows=remaining;
  save();renderTable();renderHome();renderCategories();renderStats();renderImportRows();
@@ -1100,6 +1109,12 @@ function wire(){
  $('applyImported').onclick=()=>applyImported('selected');
  $('importAllNew').onclick=()=>applyImported('new');
  $('importExactBtn').onclick=()=>applyImported('exact');
+ $('toggleImportSelection').onclick=()=>{
+  captureImportInputs();
+  const selectAll=importedRows.some(r=>!r.checked);
+  importedRows.forEach(r=>{r.checked=selectAll;});
+  renderImportRows();
+ };
  $('importRows').addEventListener('click',e=>{
   const apply=e.target.closest('[data-import-apply-row]');
   if(apply){applyImported('single',Number(apply.dataset.importApplyRow));return;}

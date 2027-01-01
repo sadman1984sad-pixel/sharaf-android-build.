@@ -65,7 +65,7 @@ test('exact matches update existing prices and keep unmatched rows in review', (
   assert.equal(ctx.saves, 1);
 });
 
-test('apply all updates exact matches, adds new rows and leaves ambiguous matches untouched', () => {
+test('apply all updates exact matches, adds every remaining row and closes the review list', () => {
   const ctx = makeContext([
     { name: 'معسل التفاحتين', price: 44, checked: true, matchId: 1, selectedMatchId: '1', similar: [] },
     { name: 'فحم سريع', price: 19, checked: true, matchId: null, selectedMatchId: '', similar: [] },
@@ -79,9 +79,9 @@ test('apply all updates exact matches, adds new rows and leaves ambiguous matche
 
   assert.equal(ctx.products[0].priceNew, 44);
   assert.ok(ctx.products.some(p => p.name === 'فحم سريع' && p.priceNew === 19));
-  assert.ok(ctx.importedRows.some(r => r.name === 'شاي كرك'), 'similar item stays for manual matching');
-  assert.equal(ctx.products.filter(p => p.name === 'شاي كرك').length, 0);
-  assert.equal(ctx.dismissals, 0);
+  assert.ok(ctx.products.some(p => p.name === 'شاي كرك' && p.priceNew === 13), 'add all must include ambiguous rows as independent products');
+  assert.equal(ctx.importedRows.length, 0, 'add all must leave no rows in the import window');
+  assert.equal(ctx.dismissals, 1, 'the review dialog closes when all rows are processed');
 });
 
 test('a single selected similar match updates the chosen product and preserves other rows', () => {
