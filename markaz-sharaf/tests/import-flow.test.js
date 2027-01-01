@@ -201,3 +201,22 @@ test('exact-match action updates even when its checkbox is not selected and remo
   assert.equal(ctx.products[0].priceNew, 51);
   assert.deepEqual(Array.from(ctx.importedRows, row => row.name), ['فحم جديد']);
 });
+
+
+test('add selected adds checked ambiguous OCR rows as independent products unless a match was chosen', () => {
+  const ctx = makeContext([
+    { name: 'شاي كرك', price: 14, checked: true, selectedMatchId: '', similar: [] },
+    { name: 'فحم غير محدد', price: 22, checked: false, selectedMatchId: '', similar: [] }
+  ], [
+    { id: 2, name: 'شاي كرك الأصلي', priceNew: 10, category: 'دخان' }
+  ]);
+
+  ctx.applyImported('selected');
+
+  assert.ok(ctx.products.some(p => p.name === 'شاي كرك' && p.priceNew === 14),
+    'a checked row without an explicit match choice should be added independently');
+  assert.ok(!ctx.products.some(p => p.name === 'فحم غير محدد'),
+    'unchecked rows must remain untouched');
+  assert.deepEqual(Array.from(ctx.importedRows, row => row.name), ['فحم غير محدد']);
+  assert.equal(ctx.dismissals, 0);
+});
