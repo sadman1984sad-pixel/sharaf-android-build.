@@ -134,12 +134,14 @@ test('OCR worker supports both online and fully bundled local initialization', (
   assert.ok(appSource.includes('options.gzip=false'));
   assert.ok(appSource.includes('options.workerBlobURL=false'));
   const html = fs.readFileSync(path.join(__dirname, '../www/index.html'), 'utf8');
+  assert.ok(html.includes('id="toggleImportSelection"'), 'import dialog must expose select all / clear selection');
+  assert.ok(appSource.includes("$('toggleImportSelection').onclick"), 'select all control must be wired');
   assert.ok(html.includes('ocr-config.js'));
   assert.ok(html.includes('ocr-table-parser.js'));
 });
 
 
-test('add all processes unchecked valid rows and removes only successfully applied rows', () => {
+test('add all processes every row including similar names and clears the review window', () => {
   const ctx = makeContext([
     { name: 'فحم جديد', price: 21, checked: false, selectedMatchId: '', similar: [] },
     { name: 'معسل التفاحتين', price: 46, checked: false, selectedMatchId: '1', similar: [] },
@@ -151,7 +153,9 @@ test('add all processes unchecked valid rows and removes only successfully appli
   ctx.applyImported('all');
   assert.equal(ctx.products[0].priceNew, 46);
   assert.ok(ctx.products.some(p => p.name === 'فحم جديد'));
-  assert.deepEqual(Array.from(ctx.importedRows, row => row.name), ['شاي كرك']);
+  assert.ok(ctx.products.some(p => p.name === 'شاي كرك' && p.priceNew === 14), 'add all must add unresolved similar names as separate products');
+  assert.equal(ctx.importedRows.length, 0, 'no rows should remain after add all');
+  assert.equal(ctx.dismissals, 1, 'review window should close after every row is processed');
 });
 
 test('add selected processes checked rows only and leaves unchecked rows in review', () => {

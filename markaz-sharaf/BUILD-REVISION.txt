@@ -1,9 +1,10 @@
-Markaz Sharaf 0.5.0 — Visual AI Price List Reader
+Markaz Sharaf 0.5.4 — Import Actions and Readable Price Tables
 
-- Add optional AI Vision analysis through a private Cloudflare Worker proxy and OpenAI Responses API.
-- Analyze original-resolution price-list images with structured JSON output for each row, including product name, table side, price, confidence, and uncertainty notes.
-- Provide existing product names as matching hints without allowing invented products or prices.
-- Keep local OCR as automatic fallback when the vision service is not configured or unavailable.
-- Keep every extracted row in the manual review flow; no price changes are made automatically.
-- Add private endpoint and access-token settings, health check, Worker deployment guide, and security tests.
-- Preserve import action fixes and photo-aware JSON backups from earlier work.
+- Select exact name matches automatically; keep approximate matches unselected until reviewed.
+- Exact-match action updates matched prices and removes only those rows from the review queue.
+- New-products action adds only unambiguous new products and keeps other rows available for review.
+- Add-selected applies only checked rows.
+- Add-all processes every valid remaining row and closes the review window when nothing remains.
+- Add select-all / clear-selection control with a live selected count.
+- Increase product-name typography and responsive sizing in price tables.
+- Keep online OCR and bundled offline Arabic OCR APK variants.
