@@ -1107,6 +1107,12 @@ function wire(){
  $('applyImported').onclick=()=>applyImported('selected');
  $('importAllNew').onclick=()=>applyImported('new');
  $('importExactBtn').onclick=()=>applyImported('exact');
+ $('toggleImportSelection').onclick=()=>{
+  captureImportInputs();
+  const selectAll=importedRows.some(r=>!r.checked);
+  importedRows.forEach(r=>{r.checked=selectAll;});
+  renderImportRows();
+ };
  $('importRows').addEventListener('click',e=>{
   const apply=e.target.closest('[data-import-apply-row]');
   if(apply){applyImported('single',Number(apply.dataset.importApplyRow));return;}
