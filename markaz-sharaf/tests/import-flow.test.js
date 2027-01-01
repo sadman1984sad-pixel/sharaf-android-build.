@@ -158,6 +158,14 @@ test('add all processes every row including similar names and clears the review 
   assert.equal(ctx.dismissals, 1, 'review window should close after every row is processed');
 });
 
+
+test('checkbox changes refresh selected count and expose clear-all action immediately', () => {
+  assert.ok(appSource.includes("const check=e.target.closest('[data-import-check]')"), 'checkbox change must be handled');
+  assert.ok(appSource.includes("if(check){\n   captureImportInputs();\n   renderImportRows();\n   return;"), 'selection changes must refresh the button count and label');
+  assert.ok(appSource.includes("selectedCount===importedRows.length&&importedRows.length?'إلغاء تحديد الكل':'تحديد الكل'"), 'toggle button must switch to clear-all when all rows are selected');
+  assert.ok(appSource.includes("$('applyImported').textContent='إضافة المحدد ('+selectedCount+')'"), 'selected count must be reflected in the add-selected button');
+});
+
 test('add selected processes checked rows only and leaves unchecked rows in review', () => {
   const ctx = makeContext([
     { name: 'فحم محدد', price: 20, checked: true, selectedMatchId: '', similar: [] },
