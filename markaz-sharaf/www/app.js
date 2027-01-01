@@ -575,7 +575,7 @@ function applyImported(mode='all',rowIndex=null){
    processed++;
    return;
   }
-  if(found.similar.length&&selected!=='new_confirmed'&&mode!=='all'){remaining.push(r);return;}
+  if(found.similar.length&&selected!=='new_confirmed'&&mode!=='all'&&mode!=='selected'){remaining.push(r);return;}
   products.push({id:nextId(),name:r.name,priceNew:Number(r.price),category:categoryOf(r.name),source:'مستورد من '+(r.sourceImage?'صورة':'مستند'),custom:true});
   added++;
  });
