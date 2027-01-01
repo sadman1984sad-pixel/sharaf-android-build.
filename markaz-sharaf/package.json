@@ -1,6 +1,6 @@
 {
   "name": "markaz-dokhan-android",
-  "version": "0.5.4",
+  "version": "0.5.5",
   "private": true,
   "description": "مركز دخان - دفتر الأسعار الذكي",
   "scripts": {
@@ -10,7 +10,8 @@
     "test:ocr": "node --test tests/*.test.js",
     "test:import": "node --test tests/import-flow.test.js",
     "test:price": "node --test tests/price-utils.test.js",
-    "test:vision": "node --test vision-worker/tests/*.test.js"
+    "test:vision": "node --test vision-worker/tests/*.test.js",
+    "android:build:release": "cap sync android && cd android && ./gradlew assembleRelease"
   },
   "dependencies": {
     "@capacitor/android": "^8.0.0",
