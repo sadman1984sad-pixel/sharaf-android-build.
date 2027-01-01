@@ -1122,8 +1122,16 @@ function wire(){
   importedRows.splice(Number(b.dataset.importRemove),1);renderImportRows();
  });
  $('importRows').addEventListener('change',e=>{
-  const s=e.target.closest('[data-import-match]');if(!s)return;
-  const i=Number(s.dataset.importMatch);if(importedRows[i])importedRows[i].selectedMatchId=s.value;
+  const check=e.target.closest('[data-import-check]');
+  if(check){
+   captureImportInputs();
+   renderImportRows();
+   return;
+  }
+  const s=e.target.closest('[data-import-match]');
+  if(s){
+   const i=Number(s.dataset.importMatch);if(importedRows[i])importedRows[i].selectedMatchId=s.value;
+  }
  });
  $('menuBtn').onclick=()=>switchView('home');
  document.querySelectorAll('dialog').forEach(d=>d.addEventListener('cancel',e=>{e.preventDefault();dismissDialog(d.id);}));
