@@ -7,6 +7,10 @@ const vm = require('node:vm');
 const appSource = fs.readFileSync(path.join(__dirname, '../www/app.js'), 'utf8');
 const applyMatch = appSource.match(/function applyImported\(mode='all',rowIndex=null\)\{[\s\S]*?\n\}/);
 assert.ok(applyMatch, 'the import application handler must exist exactly once');
+const autoStart = appSource.indexOf('function canAutoApplyExact(');
+const autoEnd = appSource.indexOf('\nfunction addImported(', autoStart);
+const autoMatch = autoStart >= 0 && autoEnd > autoStart ? [appSource.slice(autoStart, autoEnd)] : null;
+assert.ok(autoMatch, 'the safe exact-match guard must exist');
 
 function makeContext(rows, initialProducts) {
   const state = {
@@ -22,6 +26,8 @@ function makeContext(rows, initialProducts) {
     .replace(/[^0-9a-z\u0600-\u06FF]+/g, ' ').replace(/\s+/g, ' ').trim();
   const sandbox = {
     ...state,
+    priceNew: product => Number(product.priceNew ?? product.priceOld ?? 0),
+    priceChangePercent: (oldPrice, newPrice) => oldPrice > 0 ? Math.abs(newPrice-oldPrice)/oldPrice : 0,
     captureImportInputs() {},
     findProductMatches(name) {
       const key = canonical(name);
@@ -44,13 +50,13 @@ function makeContext(rows, initialProducts) {
     renderImportRows() {},
     dismissDialog() { sandbox.dismissals++; }
   };
-  vm.runInNewContext(applyMatch[0], sandbox);
+  vm.runInNewContext(autoMatch[0] + '\n' + applyMatch[0], sandbox);
   return sandbox;
 }
 
 test('exact matches update existing prices and keep unmatched rows in review', () => {
   const ctx = makeContext([
-    { name: 'معسل التفاحتين', price: 42, checked: true, matchId: 1, selectedMatchId: '1', similar: [] },
+    { name: 'معسل التفاحتين', price: 28, confidence: 95, checked: true, matchId: 1, selectedMatchId: '1', similar: [] },
     { name: 'فحم سريع', price: 18, checked: true, matchId: null, selectedMatchId: '', similar: [] }
   ], [
     { id: 1, name: 'معسل التفاحتين', priceNew: 25, category: 'معسل' }
@@ -58,7 +64,7 @@ test('exact matches update existing prices and keep unmatched rows in review', (
 
   ctx.applyImported('exact');
 
-  assert.equal(ctx.products[0].priceNew, 42);
+  assert.equal(ctx.products[0].priceNew, 28);
   assert.equal(ctx.products.length, 1, 'an exact match must not create a duplicate');
   assert.deepEqual(Array.from(ctx.importedRows, row => row.name), ['فحم سريع']);
   assert.equal(ctx.dismissals, 0, 'review dialog must remain open while rows remain');
@@ -102,7 +108,7 @@ test('a single selected similar match updates the chosen product and preserves o
 
 test('Arabic-Indic digits in OCR names normalize and exact matches update the existing item', () => {
   const ctx = makeContext([
-    { name: 'مزايا ١٧٤٠ بولو', price: 1740, checked: true, matchId: null, selectedMatchId: '', similar: [] }
+    { name: 'مزايا ١٧٤٠ بولو', price: 1740, confidence: 95, checked: true, matchId: null, selectedMatchId: '', similar: [] }
   ], [
     { id: 7, name: 'مزايا 1740 بولو', priceNew: 1600, category: 'دخان' }
   ]);
@@ -118,8 +124,9 @@ test('OCR starts with one pass and escalates low-yield scans using sparse-text r
   const recognize = appSource.slice(recognizeStart, recognizeEnd);
   assert.equal(recognize.split('worker.recognize(').length - 1, 1);
   assert.ok(appSource.includes('shouldRetryOcr(best,variants.height,variants.width)'));
-  assert.ok(appSource.includes('const sparseGray=await recognizeCanvas(worker,variants.gray'));
-  assert.ok(appSource.includes('const sparseBinary=await recognizeCanvas(worker,makeBinaryVariant(variants.gray)'));
+  assert.ok(appSource.includes('await recognizeCanvas(worker,variants.gray,selected[i].name,sparseMode)'));
+  assert.ok(appSource.includes('await recognizeCanvas(worker,makeBinaryVariant(variants.gray),selected[i].name,sparseMode)'));
+  assert.ok(appSource.includes('await recognizeCanvas(worker,makeAdaptiveBinaryVariant(variants.gray),selected[i].name,sparseMode)'));
   assert.ok(appSource.includes('MarkazOcrParser?.needsRetry'));
   assert.equal(appSource.split('function applyImported(').length - 1, 1,
     'a legacy duplicate handler must not override the staged review handler');
@@ -194,11 +201,11 @@ test('add new ignores exact matches and adds only unambiguous new products', () 
 
 test('exact-match action updates even when its checkbox is not selected and removes that row', () => {
   const ctx = makeContext([
-    { name: 'معسل التفاحتين', price: 51, checked: false, matchId: 1, selectedMatchId: '1', similar: [] },
+    { name: 'معسل التفاحتين', price: 30, confidence: 95, checked: false, matchId: 1, selectedMatchId: '1', similar: [] },
     { name: 'فحم جديد', price: 17, checked: false, selectedMatchId: '', similar: [] }
   ], [{ id: 1, name: 'معسل التفاحتين', priceNew: 25, category: 'معسل' }]);
   ctx.applyImported('exact');
-  assert.equal(ctx.products[0].priceNew, 51);
+  assert.equal(ctx.products[0].priceNew, 30);
   assert.deepEqual(Array.from(ctx.importedRows, row => row.name), ['فحم جديد']);
 });
 
@@ -219,4 +226,32 @@ test('add selected adds checked ambiguous OCR rows as independent products unles
     'unchecked rows must remain untouched');
   assert.deepEqual(Array.from(ctx.importedRows, row => row.name), ['فحم غير محدد']);
   assert.equal(ctx.dismissals, 0);
+});
+
+test('specialist OCR keeps unreadable-price product names visible for manual correction',()=>{
+  assert.ok(appSource.includes('allowMissingPrice'), 'the import path must preserve names without a readable price');
+  assert.ok(appSource.includes('missingPrice'), 'missing-price rows must remain identifiable');
+  assert.ok(appSource.includes('placeholder="أدخل السعر"'), 'the review table must expose an editable blank price field');
+  assert.ok(appSource.includes('makeAdaptiveBinaryVariant'), 'the local reader must try adaptive thresholding');
+  assert.ok(appSource.includes('stats.incompleteRows'), 'table completeness must influence OCR validation');
+});
+
+test('automatic exact updates require high confidence, complete table layout and a moderate price change',()=>{
+  assert.ok(appSource.includes('function canAutoApplyExact(row,product)'));
+  assert.ok(appSource.includes('Number(row.confidence)<80'));
+  assert.ok(appSource.includes('Number(row.tableCompleteness)<0.9'));
+  assert.ok(appSource.includes('priceChangePercent(priceNew(product),Number(row.price))<0.25'));
+  assert.ok(appSource.includes('if(!canAutoApplyExact(r,found.exact))'));
+});
+
+test('a selected OCR row without a readable price stays in review and does not change inventory',()=>{
+  const ctx=makeContext([
+    {name:'ماستر سليم فضي مخصص',price:null,checked:true,selectedMatchId:'1',similar:[],missingPrice:true}
+  ],[
+    {id:1,name:'ماستر سليم فضي مخصص',priceNew:895,category:'دخان'}
+  ]);
+  ctx.applyImported('selected');
+  assert.equal(ctx.products[0].priceNew,895,'an unreadable price must never overwrite the saved price');
+  assert.equal(ctx.importedRows.length,1,'the name-only row must remain available for manual price correction');
+  assert.equal(ctx.dismissals,0);
 });

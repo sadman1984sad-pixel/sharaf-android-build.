@@ -71,9 +71,112 @@ test('keeps the central price column when it is close to text on both sides',()=
  assert.ok(result.rows.some(x=>x.name.includes('يمين')));
 });
 
+test('pairs prices with the adjacent name block in two side-by-side tables',()=>{
+ const words=[];
+ for(let r=0;r<12;r++){
+  const y=20+r*32;
+  words.push(
+   makeWord('450',4,48,y,0),
+   // The right-hand price is deliberately closer to the left name's center.
+   makeWord('يسار',160,260,y,1),
+   makeWord('575',340,385,y,2),
+   makeWord('يمين',430,610,y,3)
+  );
+ }
+ const result=parser.extract({words},650);
+ assert.equal(result.stats.priceColumns,2);
+ assert.equal(result.rows.length,24);
+ assert.deepEqual(result.rows.slice(0,2).map(x=>[x.price,x.name]),[
+  [450,'يسار'],
+  [575,'يمين']
+ ]);
+});
+
+test('uses the price column to select the matching name when the neighbouring price is unreadable',()=>{
+ const words=[];
+ for(let r=0;r<12;r++){
+  const y=20+r*32;
+  if(r!==4)words.push(makeWord('450',4,48,y,0));
+  words.push(
+   makeWord('يسار',160,260,y,1),
+   makeWord('575',340,385,y,2),
+   makeWord('يمين',430,610,y,3)
+  );
+ }
+ const result=parser.extract({words},650);
+ const affected=result.rows.filter(row=>row.rowIndex===5);
+ assert.deepEqual(affected.map(x=>[x.price,x.name]),[[null,'يسار'],[575,'يمين']]);
+ assert.equal(result.stats.missingPriceRows,1);
+ assert.equal(result.stats.incompleteRows,1);
+ assert.ok(result.stats.completeness<1);
+});
 test('retries low-yield OCR on tall price sheets despite high confidence',()=>{
- const few={rows:Array.from({length:2},()=>({confidence:95})),stats:{averageConfidence:95,priceColumns:2}};
- const enough={rows:Array.from({length:45},()=>({confidence:90})),stats:{averageConfidence:90,priceColumns:2}};
+ const few={rows:Array.from({length:2},()=>({confidence:95})),stats:{averageConfidence:95,priceColumns:1}};
+ const enough={rows:Array.from({length:45},()=>({confidence:90})),stats:{averageConfidence:90,priceColumns:1}};
  assert.equal(parser.needsRetry(few,3686,1658),true);
  assert.equal(parser.needsRetry(enough,3686,1658),false);
 });
+
+test('keeps full product rows visible when both price cells were missed by OCR',()=>{
+ const words=[];
+ for(let r=0;r<12;r++){
+  const y=20+r*32;
+  if(r!==5){
+   words.push(makeWord('650',4,48,y,0),makeWord('980',340,385,y,2));
+  }
+  words.push(makeWord('صنف يسار',100,285,y,1),makeWord('صنف يمين',430,610,y,3));
+ }
+ const result=parser.extract({words},650);
+ const missing=result.rows.filter(row=>row.rowIndex===6);
+ assert.deepEqual(missing.map(row=>[row.name,row.price]),[['صنف يسار',null],['صنف يمين',null]]);
+ assert.equal(result.stats.unpricedRows,1);
+ assert.equal(result.stats.missingPriceRows,2);
+ assert.equal(result.stats.incompleteRows,1);
+ assert.ok(parser.needsRetry(result,384,650));
+});
+
+test('separates product names by the actual price-cell bounds, not the middle between prices',()=>{
+ const words=[];
+ for(let r=0;r<10;r++){
+  const y=20+r*32;
+  words.push(
+   makeWord('650',4,48,y,0),
+   makeWord('صنف يسار طويل',110,325,y,1),
+   makeWord('980',340,385,y,2),
+   makeWord('صنف يمين طويل',430,650,y,3)
+  );
+ }
+ const result=parser.extract({words},680);
+ assert.equal(result.stats.priceColumns,2);
+ assert.deepEqual(result.rows.slice(0,2).map(x=>[x.price,x.name]),[
+  [650,'صنف يسار طويل'],
+  [980,'صنف يمين طويل']
+ ]);
+});
+
+test('always verifies tall two-sided price sheets even when first-pass OCR confidence is high',()=>{
+ const mostlyRead={rows:Array.from({length:86},()=>({confidence:96})),stats:{averageConfidence:96,priceColumns:2,rowCount:45}};
+ assert.equal(parser.needsRetry(mostlyRead,3686,1658),true);
+});
+
+for (const columnCount of [3,4,5]) {
+ test('detects and pairs every price/name block in a '+columnCount+'-column table',()=>{
+  const words=[];
+  for(let r=0;r<12;r++){
+   const y=20+r*32;
+   for(let c=0;c<columnCount;c++){
+    const left=c*130;
+    words.push(
+     makeWord(String(300+(c*125)),left+2,left+45,y,c*2),
+     makeWord('صنف'+String.fromCharCode(65+c),left+53,left+125,y,c*2+1)
+    );
+   }
+  }
+  const result=parser.extract({words},columnCount*130);
+  assert.equal(result.stats.priceColumns,columnCount);
+  assert.equal(result.rows.length,12*columnCount);
+  assert.deepEqual(result.rows.slice(0,columnCount).map(x=>x.price),
+   Array.from({length:columnCount},(_,c)=>300+c*125));
+  assert.equal(result.stats.completeRows,12);
+ });
+}
