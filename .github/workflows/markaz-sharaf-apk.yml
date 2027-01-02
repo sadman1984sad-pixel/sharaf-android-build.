@@ -14,7 +14,7 @@ on:
       - feature/backup-product-images-20261231
       - fix/ocr-multicolumn-import-20261231
       - fix/import-actions-state-20261231
-      - release/markaz-sharaf-0.5.5-20270101
+      - release/markaz-sharaf-0.5.7-20270101
       - main
     paths:
       - 'markaz-sharaf/**'
@@ -141,18 +141,18 @@ jobs:
           APK="android/app/build/outputs/apk/release/app-release.apk"
           test -s "$APK"
           mkdir -p dist
-          cp "$APK" dist/Markaz-Sharaf-0.5.5-OCR-Online-Release.apk
+          cp "$APK" dist/Markaz-Sharaf-0.5.7-OCR-Online-Release.apk
           APKSIGNER="$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -n1)"
-          "$APKSIGNER" verify --verbose --print-certs dist/Markaz-Sharaf-0.5.5-OCR-Online-Release.apk 2>&1 | tee dist/online-signature.txt
+          "$APKSIGNER" verify --verbose --print-certs dist/Markaz-Sharaf-0.5.7-OCR-Online-Release.apk 2>&1 | tee dist/online-signature.txt
           ONLINE_CERT="$(awk 'tolower($0) ~ /certificate sha-256 digest/ {print $NF; exit}' dist/online-signature.txt)"
           test -n "$ONLINE_CERT"
           echo "Online signing certificate SHA-256: $ONLINE_CERT"
-          ls -lh dist/Markaz-Sharaf-0.5.5-OCR-Online-Release.apk
+          ls -lh dist/Markaz-Sharaf-0.5.7-OCR-Online-Release.apk
       - name: Upload online APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: markaz-sharaf-v0.5.5-ocr-online-release-apk
-          path: markaz-sharaf/dist/Markaz-Sharaf-0.5.5-OCR-Online-Release.apk
+          name: markaz-sharaf-v0.5.7-ocr-online-release-apk
+          path: markaz-sharaf/dist/Markaz-Sharaf-0.5.7-OCR-Online-Release.apk
           if-no-files-found: error
           retention-days: 14
       - name: Prepare bundled Arabic OCR assets
@@ -187,24 +187,24 @@ jobs:
           set -euo pipefail
           APK="android/app/build/outputs/apk/release/app-release.apk"
           test -s "$APK"
-          cp "$APK" dist/Markaz-Sharaf-0.5.5-OCR-Bundled-Release.apk
+          cp "$APK" dist/Markaz-Sharaf-0.5.7-OCR-Bundled-Release.apk
           unzip -l "$APK" | grep -q 'assets/public/assets/tesseract/tesseract.min.js'
           unzip -l "$APK" | grep -q 'assets/public/assets/tesseract/worker.min.js'
           unzip -l "$APK" | grep -q 'assets/public/assets/tesseract/lang/ara.traineddata$'
           unzip -l "$APK" | grep -q 'assets/public/assets/tesseract/lang/eng.traineddata$'
           unzip -l "$APK" | grep -q 'assets/public/assets/tesseract/core/tesseract-core-lstm.wasm.js'
           APKSIGNER="$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -n1)"
-          "$APKSIGNER" verify --verbose --print-certs dist/Markaz-Sharaf-0.5.5-OCR-Bundled-Release.apk 2>&1 | tee dist/bundled-signature.txt
+          "$APKSIGNER" verify --verbose --print-certs dist/Markaz-Sharaf-0.5.7-OCR-Bundled-Release.apk 2>&1 | tee dist/bundled-signature.txt
           ONLINE_CERT="$(awk 'tolower($0) ~ /certificate sha-256 digest/ {print $NF; exit}' dist/online-signature.txt)"
           BUNDLED_CERT="$(awk 'tolower($0) ~ /certificate sha-256 digest/ {print $NF; exit}' dist/bundled-signature.txt)"
           test -n "$ONLINE_CERT"
           test "$ONLINE_CERT" = "$BUNDLED_CERT"
           echo "Both APK variants share the same signing certificate: $ONLINE_CERT"
-          ls -lh dist/Markaz-Sharaf-0.5.5-OCR-*-Release.apk
+          ls -lh dist/Markaz-Sharaf-0.5.7-OCR-*-Release.apk
       - name: Upload bundled APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: markaz-sharaf-v0.5.5-ocr-bundled-release-apk
-          path: markaz-sharaf/dist/Markaz-Sharaf-0.5.5-OCR-Bundled-Release.apk
+          name: markaz-sharaf-v0.5.7-ocr-bundled-release-apk
+          path: markaz-sharaf/dist/Markaz-Sharaf-0.5.7-OCR-Bundled-Release.apk
           if-no-files-found: error
           retention-days: 14
