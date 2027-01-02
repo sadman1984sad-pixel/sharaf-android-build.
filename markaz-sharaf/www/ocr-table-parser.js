@@ -239,6 +239,9 @@
       if(columns.length>=2&&numbers.length>0){
         if(numbers.length===2&&segments.length===2&&pairs.length===2)completeRows++;
         else incompleteRows++;
+      }else if(columns.length>=1&&numbers.length===0&&segments.length>0&&
+        firstNumericRow>=0&&rowIndex>=firstNumericRow&&rowIndex<=lastNumericRow){
+        incompleteRows++;
       }
       for(const pair of pairs){
         const name=pair.segment.text.replace(/^[#№\-–—]+\s*/,"").trim();
@@ -251,7 +254,7 @@
       }
       // Never fabricate a price. Preserve detected names when their price
       // cell was missed so the user can correct the number from the source image.
-      if(columns.length>=2&&numbers.length>0&&segments.length>usedSegments.size){
+      if(columns.length>=1&&numbers.length>0&&segments.length>usedSegments.size){
         for(const segment of segments){
           if(usedSegments.has(segment))continue;
           const name=segment.text.replace(/^[#№\\-–—]+\\s*/,"").trim();
@@ -266,7 +269,7 @@
             reviewFlags:["missing-price"],sourceWordIndexes:segment.items.map(x=>x.index)});
           missingPriceRows++;
         }
-      }else if(columns.length>=2&&numbers.length===0&&segments.length>0&&
+      }else if(columns.length>=1&&numbers.length===0&&segments.length>0&&
         firstNumericRow>=0&&rowIndex>=firstNumericRow&&rowIndex<=lastNumericRow){
         unpricedRows++;incompleteRows++;
         for(const segment of segments){
