@@ -259,8 +259,10 @@
           if(name.length<2||normalized.length<2||["الاسم","اسمالصنف","الصنف","جملة","مفرق","السعر"].includes(normalized))continue;
           const letterCount=(name.match(/[A-Za-z\\u0600-\\u06FF]/g)||[]).length;
           if(letterCount<2)continue;
+          const missingColumn=segment.center>Number(columns[0].x1??columns[0].cx)&&segment.center<Number(columns[1].x0??columns[1].cx)?0:
+            segment.center>Number(columns[1].x1??columns[1].cx)?1:null;
           extracted.push({name,rawName:name,price:null,confidence:Math.round(segment.confidence*10)/10,
-            rowIndex:rowIndex+1,priceColumn:null,pairingMethod:"missing-price",
+            rowIndex:rowIndex+1,priceColumn:missingColumn,pairingMethod:"missing-price",
             reviewFlags:["missing-price"],sourceWordIndexes:segment.items.map(x=>x.index)});
           missingPriceRows++;
         }
@@ -273,8 +275,10 @@
           if(name.length<2||normalized.length<2||["الاسم","اسمالصنف","الصنف","جملة","مفرق","السعر"].includes(normalized))continue;
           const letterCount=(name.match(/[A-Za-z\\u0600-\\u06FF]/g)||[]).length;
           if(letterCount<2)continue;
+          const missingColumn=segment.center>Number(columns[0].x1??columns[0].cx)&&segment.center<Number(columns[1].x0??columns[1].cx)?0:
+            segment.center>Number(columns[1].x1??columns[1].cx)?1:null;
           extracted.push({name,rawName:name,price:null,confidence:Math.round(segment.confidence*10)/10,
-            rowIndex:rowIndex+1,priceColumn:null,pairingMethod:"unreadable-price-row",
+            rowIndex:rowIndex+1,priceColumn:missingColumn,pairingMethod:"unreadable-price-row",
             reviewFlags:["missing-price"],sourceWordIndexes:segment.items.map(x=>x.index)});
           missingPriceRows++;
         }
