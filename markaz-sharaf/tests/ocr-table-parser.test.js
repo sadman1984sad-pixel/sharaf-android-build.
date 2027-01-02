@@ -108,8 +108,13 @@ test('uses the price column to select the matching name when the neighbouring pr
  assert.deepEqual(affected.map(x=>[x.price,x.name]),[[575,'يمين']]);
 });
 test('retries low-yield OCR on tall price sheets despite high confidence',()=>{
- const few={rows:Array.from({length:2},()=>({confidence:95})),stats:{averageConfidence:95,priceColumns:2}};
- const enough={rows:Array.from({length:45},()=>({confidence:90})),stats:{averageConfidence:90,priceColumns:2}};
+ const few={rows:Array.from({length:2},()=>({confidence:95})),stats:{averageConfidence:95,priceColumns:1}};
+ const enough={rows:Array.from({length:45},()=>({confidence:90})),stats:{averageConfidence:90,priceColumns:1}};
  assert.equal(parser.needsRetry(few,3686,1658),true);
  assert.equal(parser.needsRetry(enough,3686,1658),false);
+});
+
+test('always verifies tall two-sided price sheets even when first-pass OCR confidence is high',()=>{
+ const mostlyRead={rows:Array.from({length:86},()=>({confidence:96})),stats:{averageConfidence:96,priceColumns:2,rowCount:45}};
+ assert.equal(parser.needsRetry(mostlyRead,3686,1658),true);
 });
