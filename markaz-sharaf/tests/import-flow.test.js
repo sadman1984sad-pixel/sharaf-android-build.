@@ -7,7 +7,9 @@ const vm = require('node:vm');
 const appSource = fs.readFileSync(path.join(__dirname, '../www/app.js'), 'utf8');
 const applyMatch = appSource.match(/function applyImported\(mode='all',rowIndex=null\)\{[\s\S]*?\n\}/);
 assert.ok(applyMatch, 'the import application handler must exist exactly once');
-const autoMatch = appSource.match(/function canAutoApplyExact\(row,product\\)\{[\s\\S]*?\n\}/);
+const autoStart = appSource.indexOf('function canAutoApplyExact(');
+const autoEnd = appSource.indexOf('\nfunction addImported(', autoStart);
+const autoMatch = autoStart >= 0 && autoEnd > autoStart ? [appSource.slice(autoStart, autoEnd)] : null;
 assert.ok(autoMatch, 'the safe exact-match guard must exist');
 
 function makeContext(rows, initialProducts) {
