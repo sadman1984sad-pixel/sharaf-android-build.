@@ -212,8 +212,12 @@
     const width=Number(imageWidth)||Math.max(...words.map(w=>w.box.x1));
     const rows=groupRows(words,medianHeight);
     const columns=findNumericColumns(rows,medianHeight,width);
+    const numericRowMask=rows.map(row=>row.words.some(item=>
+      isNumberWord(item.text)&&columns.some(column=>Math.abs(column.cx-item.box.cx)<=column.tolerance*1.45)));
+    const firstNumericRow=numericRowMask.findIndex(Boolean);
+    const lastNumericRow=numericRowMask.lastIndexOf(true);
     const extracted=[];
-    let rowsWithPrices=0,incompleteRows=0,unmatchedPrices=0,unmatchedNames=0,missingPriceRows=0,completeRows=0;
+    let rowsWithPrices=0,unpricedRows=0,incompleteRows=0,unmatchedPrices=0,unmatchedNames=0,missingPriceRows=0,completeRows=0;
     rows.forEach((row,rowIndex)=>{
       const numbers=[],textItems=[];
       for(const item of row.words){
@@ -245,18 +249,32 @@
           priceColumn:pair.number.column,pairingMethod:pair.pairingMethod,
           sourceWordIndexes:pair.segment.items.map(x=>x.index)});
       }
-      // Never fabricate a price. Keep a clearly labelled, editable name-only row
-      // when OCR sees the product cell but fails to read its neighbouring price.
+      // Never fabricate a price. Preserve detected names when their price
+      // cell was missed so the user can correct the number from the source image.
       if(columns.length>=2&&numbers.length>0&&segments.length>usedSegments.size){
         for(const segment of segments){
           if(usedSegments.has(segment))continue;
-          const name=segment.text.replace(/^[#№\-–—]+\s*/,"").trim();
+          const name=segment.text.replace(/^[#№\\-–—]+\\s*/,"").trim();
           const normalized=normalizeWord(name);
-          if(name.length<2||normalized.length<2||/^(الاسم|اسم الصنف|الصنف|جملة|مفرق|السعر)$/.test(name.replace(/\s+/g,"")))continue;
-          const letterCount=(name.match(/[A-Za-z\u0600-\u06FF]/g)||[]).length;
+          if(name.length<2||normalized.length<2||["الاسم","اسمالصنف","الصنف","جملة","مفرق","السعر"].includes(normalized))continue;
+          const letterCount=(name.match(/[A-Za-z\\u0600-\\u06FF]/g)||[]).length;
           if(letterCount<2)continue;
           extracted.push({name,rawName:name,price:null,confidence:Math.round(segment.confidence*10)/10,
             rowIndex:rowIndex+1,priceColumn:null,pairingMethod:"missing-price",
+            reviewFlags:["missing-price"],sourceWordIndexes:segment.items.map(x=>x.index)});
+          missingPriceRows++;
+        }
+      }else if(columns.length>=2&&numbers.length===0&&segments.length>0&&
+        firstNumericRow>=0&&rowIndex>=firstNumericRow&&rowIndex<=lastNumericRow){
+        unpricedRows++;incompleteRows++;
+        for(const segment of segments){
+          const name=segment.text.replace(/^[#№\\-–—]+\\s*/,"").trim();
+          const normalized=normalizeWord(name);
+          if(name.length<2||normalized.length<2||["الاسم","اسمالصنف","الصنف","جملة","مفرق","السعر"].includes(normalized))continue;
+          const letterCount=(name.match(/[A-Za-z\\u0600-\\u06FF]/g)||[]).length;
+          if(letterCount<2)continue;
+          extracted.push({name,rawName:name,price:null,confidence:Math.round(segment.confidence*10)/10,
+            rowIndex:rowIndex+1,priceColumn:null,pairingMethod:"unreadable-price-row",
             reviewFlags:["missing-price"],sourceWordIndexes:segment.items.map(x=>x.index)});
           missingPriceRows++;
         }
@@ -266,12 +284,13 @@
       (a.priceColumn??99)-(b.priceColumn??99));
     const priced=extracted.filter(x=>Number.isFinite(Number(x.price))&&Number(x.price)>0);
     const averageConfidence=priced.length?priced.reduce((n,x)=>n+x.confidence,0)/priced.length:0;
-    const completeness=columns.length>=2&&rowsWithPrices
-      ?Math.round((completeRows/rowsWithPrices)*1000)/1000
+    const expectedRows=rowsWithPrices+unpricedRows;
+    const completeness=columns.length>=2&&expectedRows
+      ?Math.round((completeRows/expectedRows)*1000)/1000
       :rowsWithPrices?Math.round((priced.length/Math.max(1,rowsWithPrices))*1000)/1000:0;
     return {rows:extracted,stats:{
       wordCount:words.length,rowCount:rows.length,priceColumns:columns.length,
-      rowsWithPrices,completeRows,incompleteRows,unmatchedPrices,unmatchedNames,
+      rowsWithPrices,unpricedRows,completeRows,incompleteRows,unmatchedPrices,unmatchedNames,
       missingPriceRows,completeness,averageConfidence:Math.round(averageConfidence*10)/10
     }};
   }
@@ -284,7 +303,7 @@
     const stats=result&&result.stats||{};
     const incompleteRatio=(Number(stats.incompleteRows)||0)/Math.max(1,Number(stats.rowsWithPrices)||0);
     if(portrait&&columns>=2)return true;
-    if(columns>=2&&(incompleteRatio>0.05||Number(stats.completeness)<0.88))return true;
+    if(columns>=2&&(Number(stats.missingPriceRows)>0||incompleteRatio>0.05||Number(stats.completeness)<0.88))return true;
     const minimumRows=portrait?Math.min(40,Math.max(8,Math.ceil(h/110)*columns*0.65)):8;
     return rows.length<minimumRows||confidence<65;
   }
