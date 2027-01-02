@@ -836,7 +836,7 @@ async function startImageImport(files){
    scanSummaries.push('الصورة '+(i+1)+': '+(stats.priceColumns||0)+' عمود سعر، '+(stats.rowsWithPrices||0)+' صفوف سعرية، '+(stats.incompleteRows||0)+' صفوف غير مكتملة، اكتمال '+Math.round((Number(stats.completeness)||0)*100)+'٪');
    best.rows.forEach(row=>collected.push({...row,sourceImage:selected[i].name,
     tableColumnCount:stats.priceColumns||0,tableCompleteness:stats.completeness,
-    tableWarning,reviewReason:row.price===null?'السعر غير مقروء؛ أدخله يدوياً':tableWarning?'يوجد نقص في بعض صفوف الجدول؛ راجع هذه المطابقة':''}));
+    tableWarning,tableSide:row.priceColumn===0?'left':row.priceColumn===1?'right':'',reviewReason:row.price===null?'السعر غير مقروء؛ أدخله يدوياً':tableWarning?'يوجد نقص في بعض صفوف الجدول؛ راجع هذه المطابقة':''}));
    $('importStatus').textContent='تم تحليل الصورة '+(i+1)+' من '+selected.length+' صور…';
   }
   importedRows=[];
