@@ -154,9 +154,13 @@ test('separates product names by the actual price-cell bounds, not the middle be
  ]);
 });
 
-test('always verifies tall two-sided price sheets even when first-pass OCR confidence is high',()=>{
- const mostlyRead={rows:Array.from({length:86},()=>({confidence:96})),stats:{averageConfidence:96,priceColumns:2,rowCount:45}};
- assert.equal(parser.needsRetry(mostlyRead,3686,1658),true);
+test('does not rescan a tall complete table merely because it is portrait-oriented',()=>{
+ const mostlyRead={rows:Array.from({length:86},()=>({confidence:96})),stats:{averageConfidence:96,priceColumns:2,rowCount:45,rowsWithPrices:43,incompleteRows:0,missingPriceRows:0,completeness:1}};
+ assert.equal(parser.needsRetry(mostlyRead,3686,1658),false);
+});
+test('retries a tall table when missing prices or incomplete rows are detected',()=>{
+ const incomplete={rows:Array.from({length:30},()=>({confidence:92})),stats:{averageConfidence:92,priceColumns:3,rowCount:12,rowsWithPrices:12,incompleteRows:3,missingPriceRows:3,completeness:0.75}};
+ assert.equal(parser.needsRetry(incomplete,3686,1658),true);
 });
 
 for (const columnCount of [3,4,5]) {

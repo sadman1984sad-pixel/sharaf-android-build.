@@ -823,12 +823,10 @@ async function startImageImport(files){
    if(shouldRetryOcr(best,variants.height,variants.width)){
     $('importStatus').textContent='الصورة '+(i+1)+': فحص بنية الجدول والعمودين…';
     const sparseMode=window.Tesseract.PSM?.SPARSE_TEXT||11;
-    const candidates=[
-     await recognizeCanvas(worker,variants.gray,selected[i].name,sparseMode),
-     await recognizeCanvas(worker,makeBinaryVariant(variants.gray),selected[i].name,sparseMode),
-     await recognizeCanvas(worker,makeAdaptiveBinaryVariant(variants.gray),selected[i].name,sparseMode)
-    ];
-    for(const candidate of candidates)if(ocrQuality(candidate)>ocrQuality(best))best=candidate;
+    // One targeted retry only. The previous three-variant sweep repeated the
+    // full OCR pass several times even when the base image was already readable.
+    const retry=await recognizeCanvas(worker,makeAdaptiveBinaryVariant(variants.gray),selected[i].name,sparseMode);
+    if(ocrQuality(retry)>ocrQuality(best))best=retry;
    }
    const stats=best.stats||{};
    const tableWarning=Number(stats.priceColumns)>=2&&
