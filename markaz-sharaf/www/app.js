@@ -541,7 +541,7 @@ function renderImportRows(){
  const exactTotal=importedRows.filter(r=>findProductMatches(r.name).exact).length;
  const exactCount=safeExactRows.length,heldExactCount=exactTotal-exactCount;
  const similarCount=importedRows.filter(r=>{const f=findProductMatches(r.name);return !f.exact&&f.similar.length>0;}).length;
- const newCount=importedRows.length-exactTotal-similarCount;
+ const newCount=importedRows.filter(r=>{const found=findProductMatches(r.name);return !found.exact&&!found.similar.length&&!r.missingPrice&&Number.isFinite(Number(r.price))&&Number(r.price)>0;}).length;
  const lowCount=importedRows.filter(r=>r.confidence<55).length;
  const missingPriceCount=importedRows.filter(r=>r.missingPrice||!Number.isFinite(Number(r.price))||Number(r.price)<=0).length;
  const selectedCount=importedRows.filter(r=>r.checked).length;
@@ -613,8 +613,11 @@ function applyImported(mode='all',rowIndex=null){
   products.push({id:nextId(),name:r.name,priceNew:Number(r.price),category:categoryOf(r.name),source:'مستورد من '+(r.sourceImage?'صورة':'مستند'),custom:true});
   added++;
  });
- if(mode==='exact'&&!updated&&!importedRows.some(r=>findProductMatches(r.name).exact)){
-  toast('لا توجد أصناف مطابقة تماماً للتحديث');renderImportRows();return;
+ if(mode==='exact'&&!updated&&importedRows.some(r=>findProductMatches(r.name).exact)){
+  toast('توجد مطابقات مؤجلة: تحقق من الثقة أو فرق السعر قبل تحديثها');renderImportRows();return;
+ }
+ if(mode==='exact'&&!updated){
+  toast('لا توجد مطابقات موثوقة للتحديث');renderImportRows();return;
  }
  if(!updated&&!added&&!processed){
   toast('لم تُنفذ أي إضافة. راجع تحديد الأصناف أو اختيار المطابقة.');renderImportRows();return;
