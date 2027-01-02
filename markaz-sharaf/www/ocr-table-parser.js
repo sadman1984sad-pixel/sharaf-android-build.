@@ -257,7 +257,7 @@
           const name=segment.text.replace(/^[#№\\-–—]+\\s*/,"").trim();
           const normalized=normalizeWord(name);
           if(name.length<2||normalized.length<2||["الاسم","اسمالصنف","الصنف","جملة","مفرق","السعر"].includes(normalized))continue;
-          const letterCount=(name.match(/[A-Za-z\\u0600-\\u06FF]/g)||[]).length;
+          const letterCount=(name.match(/[A-Za-z\u0600-\u06FF]/g)||[]).length;
           if(letterCount<2)continue;
           const missingColumn=segment.center>Number(columns[0].x1??columns[0].cx)&&segment.center<Number(columns[1].x0??columns[1].cx)?0:
             segment.center>Number(columns[1].x1??columns[1].cx)?1:null;
@@ -273,7 +273,7 @@
           const name=segment.text.replace(/^[#№\\-–—]+\\s*/,"").trim();
           const normalized=normalizeWord(name);
           if(name.length<2||normalized.length<2||["الاسم","اسمالصنف","الصنف","جملة","مفرق","السعر"].includes(normalized))continue;
-          const letterCount=(name.match(/[A-Za-z\\u0600-\\u06FF]/g)||[]).length;
+          const letterCount=(name.match(/[A-Za-z\u0600-\u06FF]/g)||[]).length;
           if(letterCount<2)continue;
           const missingColumn=segment.center>Number(columns[0].x1??columns[0].cx)&&segment.center<Number(columns[1].x0??columns[1].cx)?0:
             segment.center>Number(columns[1].x1??columns[1].cx)?1:null;
