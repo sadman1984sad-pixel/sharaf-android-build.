@@ -105,13 +105,35 @@ test('uses the price column to select the matching name when the neighbouring pr
  }
  const result=parser.extract({words},650);
  const affected=result.rows.filter(row=>row.rowIndex===5);
- assert.deepEqual(affected.map(x=>[x.price,x.name]),[[575,'يمين']]);
+ assert.deepEqual(affected.map(x=>[x.price,x.name]),[[null,'يسار'],[575,'يمين']]);
+ assert.equal(result.stats.missingPriceRows,1);
+ assert.equal(result.stats.incompleteRows,1);
+ assert.ok(result.stats.completeness<1);
 });
 test('retries low-yield OCR on tall price sheets despite high confidence',()=>{
  const few={rows:Array.from({length:2},()=>({confidence:95})),stats:{averageConfidence:95,priceColumns:1}};
  const enough={rows:Array.from({length:45},()=>({confidence:90})),stats:{averageConfidence:90,priceColumns:1}};
  assert.equal(parser.needsRetry(few,3686,1658),true);
  assert.equal(parser.needsRetry(enough,3686,1658),false);
+});
+
+test('separates product names by the actual price-cell bounds, not the middle between prices',()=>{
+ const words=[];
+ for(let r=0;r<10;r++){
+  const y=20+r*32;
+  words.push(
+   makeWord('650',4,48,y,0),
+   makeWord('صنف يسار طويل',110,325,y,1),
+   makeWord('980',340,385,y,2),
+   makeWord('صنف يمين طويل',430,650,y,3)
+  );
+ }
+ const result=parser.extract({words},680);
+ assert.equal(result.stats.priceColumns,2);
+ assert.deepEqual(result.rows.slice(0,2).map(x=>[x.price,x.name]),[
+  [650,'صنف يسار طويل'],
+  [980,'صنف يمين طويل']
+ ]);
 });
 
 test('always verifies tall two-sided price sheets even when first-pass OCR confidence is high',()=>{
