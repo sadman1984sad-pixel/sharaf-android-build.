@@ -318,10 +318,12 @@
     const portrait=w>0&&h/w>=1.25;
     const stats=result&&result.stats||{};
     const incompleteRatio=(Number(stats.incompleteRows)||0)/Math.max(1,Number(stats.rowsWithPrices)||0);
-    if(portrait&&columns>=2)return true;
-    if(columns>=2&&(Number(stats.missingPriceRows)>0||incompleteRatio>0.05||Number(stats.completeness)<0.88))return true;
-    const minimumRows=portrait?Math.min(40,Math.max(8,Math.ceil(h/110)*columns*0.65)):8;
-    return rows.length<minimumRows||confidence<65;
+    // Portrait orientation alone is not a reason to rescan a complete table.
+    // Retry only when the first pass shows measurable extraction problems.
+    if(columns>=2&&(Number(stats.missingPriceRows)>0||incompleteRatio>0.08||
+       (Number.isFinite(Number(stats.completeness))&&Number(stats.completeness)<0.88)))return true;
+    const minimumRows=portrait?Math.min(40,Math.max(8,Math.ceil(h/140)*columns*0.55)):8;
+    return rows.length<minimumRows||confidence<68;
   }
   return {extract,parsePrice,normalizeWord,needsRetry};
 });
