@@ -7,6 +7,8 @@ const vm = require('node:vm');
 const appSource = fs.readFileSync(path.join(__dirname, '../www/app.js'), 'utf8');
 const applyMatch = appSource.match(/function applyImported\(mode='all',rowIndex=null\)\{[\s\S]*?\n\}/);
 assert.ok(applyMatch, 'the import application handler must exist exactly once');
+const autoMatch = appSource.match(/function canAutoApplyExact\\(row,product\\)\\{[\\s\\S]*?\\n\\}/);
+assert.ok(autoMatch, 'the safe exact-match guard must exist');
 
 function makeContext(rows, initialProducts) {
   const state = {
@@ -22,6 +24,8 @@ function makeContext(rows, initialProducts) {
     .replace(/[^0-9a-z\u0600-\u06FF]+/g, ' ').replace(/\s+/g, ' ').trim();
   const sandbox = {
     ...state,
+    priceNew: product => Number(product.priceNew ?? product.priceOld ?? 0),
+    priceChangePercent: (oldPrice, newPrice) => oldPrice > 0 ? Math.abs(newPrice-oldPrice)/oldPrice : 0,
     captureImportInputs() {},
     findProductMatches(name) {
       const key = canonical(name);
@@ -44,13 +48,13 @@ function makeContext(rows, initialProducts) {
     renderImportRows() {},
     dismissDialog() { sandbox.dismissals++; }
   };
-  vm.runInNewContext(applyMatch[0], sandbox);
+  vm.runInNewContext(autoMatch[0] + '\\n' + applyMatch[0], sandbox);
   return sandbox;
 }
 
 test('exact matches update existing prices and keep unmatched rows in review', () => {
   const ctx = makeContext([
-    { name: 'معسل التفاحتين', price: 42, checked: true, matchId: 1, selectedMatchId: '1', similar: [] },
+    { name: 'معسل التفاحتين', price: 28, confidence: 95, checked: true, matchId: 1, selectedMatchId: '1', similar: [] },
     { name: 'فحم سريع', price: 18, checked: true, matchId: null, selectedMatchId: '', similar: [] }
   ], [
     { id: 1, name: 'معسل التفاحتين', priceNew: 25, category: 'معسل' }
@@ -58,7 +62,7 @@ test('exact matches update existing prices and keep unmatched rows in review', (
 
   ctx.applyImported('exact');
 
-  assert.equal(ctx.products[0].priceNew, 42);
+  assert.equal(ctx.products[0].priceNew, 28);
   assert.equal(ctx.products.length, 1, 'an exact match must not create a duplicate');
   assert.deepEqual(Array.from(ctx.importedRows, row => row.name), ['فحم سريع']);
   assert.equal(ctx.dismissals, 0, 'review dialog must remain open while rows remain');
@@ -102,7 +106,7 @@ test('a single selected similar match updates the chosen product and preserves o
 
 test('Arabic-Indic digits in OCR names normalize and exact matches update the existing item', () => {
   const ctx = makeContext([
-    { name: 'مزايا ١٧٤٠ بولو', price: 1740, checked: true, matchId: null, selectedMatchId: '', similar: [] }
+    { name: 'مزايا ١٧٤٠ بولو', price: 1740, confidence: 95, checked: true, matchId: null, selectedMatchId: '', similar: [] }
   ], [
     { id: 7, name: 'مزايا 1740 بولو', priceNew: 1600, category: 'دخان' }
   ]);
@@ -118,8 +122,9 @@ test('OCR starts with one pass and escalates low-yield scans using sparse-text r
   const recognize = appSource.slice(recognizeStart, recognizeEnd);
   assert.equal(recognize.split('worker.recognize(').length - 1, 1);
   assert.ok(appSource.includes('shouldRetryOcr(best,variants.height,variants.width)'));
-  assert.ok(appSource.includes('const sparseGray=await recognizeCanvas(worker,variants.gray'));
-  assert.ok(appSource.includes('const sparseBinary=await recognizeCanvas(worker,makeBinaryVariant(variants.gray)'));
+  assert.ok(appSource.includes('await recognizeCanvas(worker,variants.gray,selected[i].name,sparseMode)'));
+  assert.ok(appSource.includes('await recognizeCanvas(worker,makeBinaryVariant(variants.gray),selected[i].name,sparseMode)'));
+  assert.ok(appSource.includes('await recognizeCanvas(worker,makeAdaptiveBinaryVariant(variants.gray),selected[i].name,sparseMode)'));
   assert.ok(appSource.includes('MarkazOcrParser?.needsRetry'));
   assert.equal(appSource.split('function applyImported(').length - 1, 1,
     'a legacy duplicate handler must not override the staged review handler');
@@ -194,11 +199,11 @@ test('add new ignores exact matches and adds only unambiguous new products', () 
 
 test('exact-match action updates even when its checkbox is not selected and removes that row', () => {
   const ctx = makeContext([
-    { name: 'معسل التفاحتين', price: 51, checked: false, matchId: 1, selectedMatchId: '1', similar: [] },
+    { name: 'معسل التفاحتين', price: 30, confidence: 95, checked: false, matchId: 1, selectedMatchId: '1', similar: [] },
     { name: 'فحم جديد', price: 17, checked: false, selectedMatchId: '', similar: [] }
   ], [{ id: 1, name: 'معسل التفاحتين', priceNew: 25, category: 'معسل' }]);
   ctx.applyImported('exact');
-  assert.equal(ctx.products[0].priceNew, 51);
+  assert.equal(ctx.products[0].priceNew, 30);
   assert.deepEqual(Array.from(ctx.importedRows, row => row.name), ['فحم جديد']);
 });
 
