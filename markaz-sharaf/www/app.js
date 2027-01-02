@@ -519,7 +519,12 @@ function parseOcrWords(data,imageWidth,sourceImage=''){
 }
 function captureImportInputs(){
  document.querySelectorAll('[data-import-name]').forEach(el=>{const i=Number(el.dataset.importName);if(importedRows[i])importedRows[i].name=el.value.trim();});
- document.querySelectorAll('[data-import-price]').forEach(el=>{const i=Number(el.dataset.importPrice);if(importedRows[i])importedRows[i].price=Number(el.value);});
+ document.querySelectorAll('[data-import-price]').forEach(el=>{
+  const i=Number(el.dataset.importPrice);if(!importedRows[i])return;
+  importedRows[i].price=Number(el.value);
+  importedRows[i].missingPrice=!Number.isFinite(importedRows[i].price)||importedRows[i].price<=0;
+  if(!importedRows[i].missingPrice&&String(importedRows[i].reviewReason||'').includes('السعر غير مقروء'))importedRows[i].reviewReason='';
+ });
  document.querySelectorAll('[data-import-check]').forEach(el=>{const i=Number(el.dataset.importCheck);if(importedRows[i])importedRows[i].checked=el.checked;});
  document.querySelectorAll('[data-import-match]').forEach(el=>{const i=Number(el.dataset.importMatch);if(importedRows[i])importedRows[i].selectedMatchId=el.value;});
  importedRows.forEach(r=>{
