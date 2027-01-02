@@ -30,11 +30,11 @@ test('mobile price tables fit the viewport without hiding price columns', () => 
 });
 
 test('release package metadata and workflow build both signed release OCR APKs', () => {
-  assert.equal(packageJson.version, '0.5.5');
+  assert.equal(packageJson.version, '0.5.8');
   assert.ok(packageJson.scripts['android:build:release'].includes('assembleRelease'));
   assert.equal((workflow.match(/assembleRelease/g) || []).length, 2);
   assert.ok(workflow.includes('signingConfig signingConfigs.debug'));
   assert.ok(workflow.includes('outputs/apk/release/app-release.apk'));
-  assert.ok(workflow.includes('Markaz-Sharaf-0.5.5-OCR-Online-Release.apk'));
-  assert.ok(workflow.includes('Markaz-Sharaf-0.5.5-OCR-Bundled-Release.apk'));
+  assert.ok(workflow.includes('Markaz-Sharaf-0.5.8-OCR-Online-Release.apk'));
+  assert.ok(workflow.includes('Markaz-Sharaf-0.5.8-OCR-Bundled-Release.apk'));
 });

@@ -395,6 +395,7 @@ async function exportJson(){
 function exportCsv(){download('markaz-sharaf-prices.csv',csvContent(),'text/csv;charset=utf-8');toast('تم تجهيز ملف CSV المتوافق مع Excel');}
 
 let importedRows=[];
+let importDiagnosticsSummary='';
 function loadScript(src){
  return new Promise((resolve,reject)=>{
   const old=document.querySelector('script[data-lib="'+src+'"]');
@@ -444,28 +445,53 @@ function findProductMatches(name){
  const canonical=canonicalProductName(name);
  const exact=products.find(p=>canonicalProductName(p.name)===canonical);
  if(exact)return {exact,similar:[]};
- const category=categoryOf(String(name||''));
- const similar=products.filter(p=>p.category===category).map(product=>({product,score:similarity(name,product.name)}))
-  .filter(x=>x.score>=.38).sort((a,b)=>b.score-a.score).slice(0,5);
+ // OCR may misread the first word and assign the wrong category.
+ // Search across the complete catalogue, then rank by normalized name similarity.
+ const similar=products.map(product=>({product,score:similarity(name,product.name)}))
+  .filter(x=>x.score>=.48).sort((a,b)=>b.score-a.score).slice(0,5);
  return {exact:null,similar};
+}
+function canAutoApplyExact(row,product){
+ if(!product||!Number.isFinite(Number(row.price))||Number(row.price)<=0)return false;
+ if(Number(row.confidence)<80||row.tableWarning)return false;
+ if(row.tableCompleteness!==null&&row.tableCompleteness!==undefined&&
+    Number.isFinite(Number(row.tableCompleteness))&&Number(row.tableCompleteness)<0.9)return false;
+ // A large price movement is a review warning, not proof of a bad name match.
+ // Keep high-confidence exact matches eligible; the UI still displays the delta.
+ return true;
 }
 function addImported(name,price,meta={}){
  const rawName=String(meta.rawName??name??'').trim();
  name=String(name||'').replace(/\\s+/g,' ').trim();
- price=Number(price);
- if(name.length<2||!Number.isFinite(price)||price<=0)return;
+ const parsedPrice=Number(price),hasPrice=Number.isFinite(parsedPrice)&&parsedPrice>0;
+ if(name.length<2||(!hasPrice&&!meta.allowMissingPrice))return;
  const confidence=Number.isFinite(Number(meta.confidence))?Number(meta.confidence):100;
- const found=findProductMatches(name);
- const key=canonicalProductName(name);
- const duplicate=importedRows.find(x=>canonicalProductName(x.name)===key&&Number(x.price)===price&&x.sourceImage===(meta.sourceImage||''));
+ const found=findProductMatches(name),key=canonicalProductName(name);
+ const storedPrice=hasPrice?parsedPrice:null;
+ const duplicate=importedRows.find(x=>canonicalProductName(x.name)===key&&
+  ((hasPrice&&Number(x.price)===storedPrice)||(!hasPrice&&(x.price===null||x.price===undefined)))&&
+  x.sourceImage===(meta.sourceImage||''));
  if(duplicate){if(confidence>duplicate.confidence){duplicate.confidence=confidence;duplicate.rawName=rawName;}return;}
- const matched=found.exact||found.similar[0]?.product,changePercent=matched?priceChangePercent(priceNew(matched),price):0;
- importedRows.push({
-  name,rawName,price,confidence,sourceImage:meta.sourceImage||'',sourceEngine:meta.sourceEngine||'OCR محلي',
-  sourceRow:meta.rowNumber||null,checked:!!found.exact,
-  matchId:found.exact?.id||null,selectedMatchId:found.exact?String(found.exact.id):'',
+ const matched=found.exact||found.similar[0]?.product;
+ const changePercent=matched&&hasPrice?priceChangePercent(priceNew(matched),storedPrice):0;
+ const row={
+  name,rawName,price:storedPrice,missingPrice:!hasPrice,confidence,
+  sourceImage:meta.sourceImage||'',sourceEngine:meta.sourceEngine||'OCR محلي',
+  sourceRow:meta.rowNumber||null,tableSide:meta.tableSide||'',
+  tableColumnCount:Number(meta.tableColumnCount)||0,
+  tableCompleteness:meta.tableCompleteness===null||meta.tableCompleteness===undefined?null:Number(meta.tableCompleteness),
+  tableWarning:!!meta.tableWarning,
+  reviewReason:String(meta.reviewReason||'').trim(),
+  checked:false,matchId:found.exact?.id||null,selectedMatchId:found.exact?String(found.exact.id):'',
   similar:found.similar,changePercent,largeChange:changePercent>=0.25
- });
+ };
+ if(!row.reviewReason){
+  if(!hasPrice)row.reviewReason='السعر غير مقروء؛ أدخله بعد مراجعة الصورة';
+  else if(confidence<55)row.reviewReason='ثقة القراءة منخفضة';
+  else if(row.tableWarning)row.reviewReason='تحقق من ربط الاسم بالسعر في الجدول';
+ }
+ row.checked=canAutoApplyExact(row,found.exact);
+ importedRows.push(row);
 }
 function parseTextRows(text){
  importedRows=[];
@@ -496,7 +522,12 @@ function parseOcrWords(data,imageWidth,sourceImage=''){
 }
 function captureImportInputs(){
  document.querySelectorAll('[data-import-name]').forEach(el=>{const i=Number(el.dataset.importName);if(importedRows[i])importedRows[i].name=el.value.trim();});
- document.querySelectorAll('[data-import-price]').forEach(el=>{const i=Number(el.dataset.importPrice);if(importedRows[i])importedRows[i].price=Number(el.value);});
+ document.querySelectorAll('[data-import-price]').forEach(el=>{
+  const i=Number(el.dataset.importPrice);if(!importedRows[i])return;
+  importedRows[i].price=Number(el.value);
+  importedRows[i].missingPrice=!Number.isFinite(importedRows[i].price)||importedRows[i].price<=0;
+  if(!importedRows[i].missingPrice&&String(importedRows[i].reviewReason||'').includes('السعر غير مقروء'))importedRows[i].reviewReason='';
+ });
  document.querySelectorAll('[data-import-check]').forEach(el=>{const i=Number(el.dataset.importCheck);if(importedRows[i])importedRows[i].checked=el.checked;});
  document.querySelectorAll('[data-import-match]').forEach(el=>{const i=Number(el.dataset.importMatch);if(importedRows[i])importedRows[i].selectedMatchId=el.value;});
  importedRows.forEach(r=>{
@@ -509,10 +540,13 @@ function captureImportInputs(){
  });
 }
 function renderImportRows(){
- const exactCount=importedRows.filter(r=>findProductMatches(r.name).exact).length;
+ const safeExactRows=importedRows.filter(r=>{const found=findProductMatches(r.name);return canAutoApplyExact(r,found.exact);});
+ const exactTotal=importedRows.filter(r=>findProductMatches(r.name).exact).length;
+ const exactCount=safeExactRows.length,heldExactCount=exactTotal-exactCount;
  const similarCount=importedRows.filter(r=>{const f=findProductMatches(r.name);return !f.exact&&f.similar.length>0;}).length;
- const newCount=importedRows.length-exactCount-similarCount;
+ const newCount=importedRows.filter(r=>{const found=findProductMatches(r.name);return !found.exact&&!found.similar.length&&!r.missingPrice&&Number.isFinite(Number(r.price))&&Number(r.price)>0;}).length;
  const lowCount=importedRows.filter(r=>r.confidence<55).length;
+ const missingPriceCount=importedRows.filter(r=>r.missingPrice||!Number.isFinite(Number(r.price))||Number(r.price)<=0).length;
  const selectedCount=importedRows.filter(r=>r.checked).length;
  $('importRows').innerHTML=importedRows.map((r,i)=>{
   const found=findProductMatches(r.name);
@@ -524,22 +558,25 @@ function renderImportRows(){
   const confidenceClass=r.confidence>=80?'confidence-high':r.confidence>=55?'confidence-mid':'confidence-low';
   const confidenceText=r.confidence>=80?'قراءة جيدة':r.confidence>=55?'تحتاج مراجعة':'قراءة غير مؤكدة';
   const previewProduct=found.exact||candidates.find(x=>String(x.product.id)===chosen)?.product||null;
-  const delta=previewProduct?priceChangePercent(priceNew(previewProduct),r.price):0;
-  const deltaText=previewProduct?' · السابق '+fmt(priceNew(previewProduct),0)+' ل.ج · '+(r.price>=priceNew(previewProduct)?'+':'−')+fmt(Math.abs(r.price-priceNew(previewProduct)),0)+' ('+fmt(delta*100,0)+'٪)':'';
-  const status=(found.exact?'تطابق تام':candidates.length?'تشابه يحتاج اختياراً':'صنف جديد')+deltaText+(delta>=.25?' · تغيير كبير يحتاج تأكيداً':'');
-  return '<tr class="'+(candidates.length?'similar-import':'')+(delta>=.25?' price-change-warning':'')+'">'+
+  const validPrice=Number.isFinite(Number(r.price))&&Number(r.price)>0;
+  const delta=previewProduct&&validPrice?priceChangePercent(priceNew(previewProduct),Number(r.price)):0;
+  const deltaText=previewProduct&&validPrice?' · السابق '+fmt(priceNew(previewProduct),0)+' ل.ج · '+(r.price>=priceNew(previewProduct)?'+':'−')+fmt(Math.abs(r.price-priceNew(previewProduct)),0)+' ('+fmt(delta*100,0)+'٪)':'';
+  const status=(r.missingPrice?'السعر غير مقروء — أدخله يدوياً':found.exact?'تطابق تام':candidates.length?'تشابه يحتاج اختياراً':'صنف جديد')+deltaText+(delta>=.25?' · تغيير كبير يحتاج تأكيداً':'');
+  const sideText=r.tableSide==='left'?'الجدول الأيسر':r.tableSide==='right'?'الجدول الأيمن':'';
+  const reason=r.reviewReason||((!r.checked&&found.exact)?'مطابقة تامة مؤجلة للمراجعة':'');
+  return '<tr class="'+(candidates.length?'similar-import':'')+(delta>=.25?' price-change-warning':'')+(r.missingPrice?' import-missing-price':'')+'">'+
    '<td><input type="checkbox" data-import-check="'+i+'" '+(r.checked?'checked':'')+'></td>'+
-   '<td><input class="import-name" data-import-name="'+i+'" value="'+esc(r.name)+'"><small class="import-comparison">النص المقروء: '+esc(r.rawName||r.name)+' · '+esc(r.sourceImage||'')+' · '+esc(r.sourceEngine||'')+'</small></td>'+
-   '<td><input class="import-price" data-import-price="'+i+'" type="number" min="0.01" step="0.01" value="'+esc(r.price)+'"></td>'+
-   '<td><select class="import-match" data-import-match="'+i+'">'+options+'</select><small class="import-comparison '+confidenceClass+'">'+confidenceText+' · '+Math.round(r.confidence)+'٪<br>'+status+'</small></td>'+
+   '<td><input class="import-name" data-import-name="'+i+'" value="'+esc(r.name)+'"><small class="import-comparison">النص المقروء: '+esc(r.rawName||r.name)+' · '+esc(r.sourceImage||'')+' · '+esc(r.sourceEngine||'')+(sideText?' · '+sideText:'')+(r.sourceRow?' · صف '+r.sourceRow:'')+'</small></td>'+
+   '<td><input class="import-price" data-import-price="'+i+'" type="number" min="0.01" step="0.01" value="'+(validPrice?esc(r.price):'')+'" placeholder="أدخل السعر"></td>'+
+   '<td><select class="import-match" data-import-match="'+i+'">'+options+'</select><small class="import-comparison '+confidenceClass+'">'+confidenceText+' · '+Math.round(r.confidence)+'٪<br>'+status+(reason?'<br>تنبيه: '+esc(reason):'')+'</small></td>'+
    '<td class="import-row-actions"><button type="button" class="import-edit-add" data-import-apply-row="'+i+'">حفظ تعديل الصنف</button><button type="button" class="import-remove" data-import-remove="'+i+'" aria-label="حذف النتيجة">×</button></td></tr>';
  }).join('');
  $('importExactBtn').disabled=!exactCount;
- $('importExactBtn').textContent='إضافة المطابقة تماماً وتحديث الأسعار ('+exactCount+')';
+ $('importExactBtn').textContent='تحديث المطابقات الموثوقة ('+exactCount+')';
  $('importAllNew').textContent='إضافة الأصناف الجديدة ('+newCount+')';
  $('applyImported').textContent='إضافة المحدد ('+selectedCount+')';
  $('toggleImportSelection').textContent=selectedCount===importedRows.length&&importedRows.length?'إلغاء تحديد الكل':'تحديد الكل';
- $('importStatus').textContent='المتبقي للمراجعة '+importedRows.length+' نتيجة: '+exactCount+' مطابقة تامة محددة تلقائياً، '+similarCount+' متشابهة تحتاج اختياراً، '+newCount+' أصناف جديدة، و'+lowCount+' قراءة منخفضة الثقة.';
+ $('importStatus').textContent='المتبقي للمراجعة '+importedRows.length+' نتيجة: '+exactCount+' تحديثات آمنة، '+heldExactCount+' مطابقة مؤجلة للتحقق، '+similarCount+' متشابهة، '+newCount+' جديدة، '+missingPriceCount+' بلا سعر مقروء، و'+lowCount+' منخفضة الثقة.'+(importDiagnosticsSummary?' فحص الجدول: '+importDiagnosticsSummary:'');
 }
 function applyImported(mode='all',rowIndex=null){
  captureImportInputs();
@@ -557,7 +594,7 @@ function applyImported(mode='all',rowIndex=null){
   const selectedIsValid=!!selectedProduct&&(String(found.exact?.id||'')===selected||found.similar.some(x=>String(x.product.id)===selected));
   const match=found.exact||(selectedIsValid?selectedProduct:null);
   if(mode==='exact'){
-   if(!found.exact){remaining.push(r);return;}
+   if(!canAutoApplyExact(r,found.exact)){remaining.push(r);return;}
    const changed=setProductPrice(found.exact,Number(r.price),'استيراد من '+(r.sourceImage?'صورة':'مستند'),{confidence:r.confidence});
    if(changed)updated++;
    processed++;
@@ -579,8 +616,11 @@ function applyImported(mode='all',rowIndex=null){
   products.push({id:nextId(),name:r.name,priceNew:Number(r.price),category:categoryOf(r.name),source:'مستورد من '+(r.sourceImage?'صورة':'مستند'),custom:true});
   added++;
  });
- if(mode==='exact'&&!updated&&!importedRows.some(r=>findProductMatches(r.name).exact)){
-  toast('لا توجد أصناف مطابقة تماماً للتحديث');renderImportRows();return;
+ if(mode==='exact'&&!updated&&importedRows.some(r=>findProductMatches(r.name).exact)){
+  toast('توجد مطابقات مؤجلة: تحقق من الثقة أو فرق السعر قبل تحديثها');renderImportRows();return;
+ }
+ if(mode==='exact'&&!updated){
+  toast('لا توجد مطابقات موثوقة للتحديث');renderImportRows();return;
  }
  if(!updated&&!added&&!processed){
   toast('لم تُنفذ أي إضافة. راجع تحديد الأصناف أو اختيار المطابقة.');renderImportRows();return;
@@ -609,6 +649,27 @@ async function imageVariants(file){
  release();
  return {gray,width,height};
 }
+function makeAdaptiveBinaryVariant(gray){
+ const width=gray.width,height=gray.height,ctx=gray.getContext('2d',{willReadFrequently:true});
+ const pixels=ctx.getImageData(0,0,width,height);
+ const tile=64,tilesX=Math.ceil(width/tile),tilesY=Math.ceil(height/tile);
+ const sums=new Float64Array(tilesX*tilesY),counts=new Uint32Array(tilesX*tilesY);
+ for(let y=0;y<height;y++)for(let x=0;x<width;x++){
+  const p=(y*width+x)*4,index=Math.floor(y/tile)*tilesX+Math.floor(x/tile);
+  sums[index]+=(pixels.data[p]+pixels.data[p+1]+pixels.data[p+2])/3;counts[index]++;
+ }
+ const thresholds=Float32Array.from(sums,(sum,index)=>Math.max(100,Math.min(238,(sum/Math.max(1,counts[index]))-14)));
+ // Reuse the source pixel buffer and canvas: this pass runs last, so it does not
+ // retain a second full-resolution ImageData allocation on memory-limited phones.
+ for(let y=0;y<height;y++)for(let x=0;x<width;x++){
+  const p=(y*width+x)*4,index=Math.floor(y/tile)*tilesX+Math.floor(x/tile);
+  const grayValue=(pixels.data[p]+pixels.data[p+1]+pixels.data[p+2])/3;
+  const value=grayValue<thresholds[index]?0:255;
+  pixels.data[p]=value;pixels.data[p+1]=value;pixels.data[p+2]=value;pixels.data[p+3]=255;
+ }
+ ctx.putImageData(pixels,0,0);
+ return gray;
+}
 function makeBinaryVariant(gray){
  const width=gray.width,height=gray.height,ctx=gray.getContext('2d',{willReadFrequently:true});
  const binary=document.createElement('canvas');binary.width=width;binary.height=height;
@@ -625,10 +686,16 @@ function makeBinaryVariant(gray){
 }
 function ocrQuality(result){
  const rows=result.rows||[];
- if(!rows.length)return -1;
- const avg=rows.reduce((n,r)=>n+r.confidence,0)/rows.length;
- const low=rows.filter(r=>r.confidence<40).length;
- return rows.length*100+avg-low*25;
+ const priced=rows.filter(r=>Number.isFinite(Number(r.price))&&Number(r.price)>0);
+ if(!priced.length)return rows.length?rows.length*5-500:-1;
+ const avg=priced.reduce((n,r)=>n+r.confidence,0)/priced.length;
+ const low=priced.filter(r=>r.confidence<55).length;
+ const duplicateKeys=new Set(),duplicates=new Set();
+ for(const row of priced){const key=canonicalProductName(row.name)+'|'+Number(row.price);if(duplicateKeys.has(key))duplicates.add(key);else duplicateKeys.add(key);}
+ const stats=result.stats||{};
+ return priced.length*100+avg-low*30-duplicates.size*45-
+  (Number(stats.incompleteRows)||0)*22-(Number(stats.unmatchedPrices)||0)*12+
+  (Number(stats.completeness)||0)*60;
 }
 async function makeOcrWorker(){
  const bundled=window.MARKAZ_OCR_BUNDLED===true;
@@ -714,10 +781,11 @@ async function analyzeImageWithVision(file){
 async function startImageImport(files){
  const selected=Array.from(files||[]).filter(file=>file&&file.type.startsWith('image/'));
  if(!selected.length)return;
- openDialog('importDialog');$('importStatus').textContent=window.MARKAZ_OCR_BUNDLED===true?'جارٍ تشغيل قارئ العربية المدمج محلياً…':'جارٍ تحميل قارئ العربية عبر الإنترنت…';$('importRows').innerHTML='';
+ importDiagnosticsSummary='';
+ openDialog('importDialog');$('importStatus').textContent=window.MARKAZ_OCR_BUNDLED===true?'جارٍ تشغيل القارئ المتخصص محلياً…':'جارٍ تحميل القارئ المتخصص…';$('importRows').innerHTML='';
  let worker=null;
  try{
-  const collected=[];
+  const collected=[],scanSummaries=[];
   for(let i=0;i<selected.length;i++){
    $('importStatus').textContent='تجهيز الصورة '+(i+1)+' من '+selected.length+'…';
    if(settings.visionEnabled&&settings.visionEndpoint&&settings.visionAccessToken){
@@ -727,14 +795,23 @@ async function startImageImport(files){
      let accepted=0,unreadable=0;
      visual.items.forEach((item,index)=>{
       const name=String(item.product_name||'').trim();
-      const price=item.price_value===null?NaN:Number(item.price_value);
-      if(!name||!Number.isFinite(price)||price<=0){unreadable++;return;}
+      if(!name){unreadable++;return;}
+      const explicitPrice=Number(item.price_value);
+      const textPrice=parsePriceToken(item.price_text||'');
+      const price=Number.isFinite(explicitPrice)&&explicitPrice>0?explicitPrice:textPrice;
+      const hasPrice=Number.isFinite(Number(price))&&Number(price)>0;
+      if(!hasPrice)unreadable++;
       const confidence=Math.max(0,Math.min(100,Number(item.confidence||0)*100));
-      collected.push({name,rawName:item.raw_text||name,price,confidence,sourceImage:selected[i].name,sourceEngine:'تحليل بصري ذكي · '+(item.table_side==='right'?'العمود الأيمن':item.table_side==='left'?'العمود الأيسر':item.table_side==='center'?'الوسط':'موضع غير محدد'),rowIndex:item.row_index||index+1});
+      const tableSide=item.table_side==='right'?'right':item.table_side==='left'?'left':item.table_side==='center'?'center':'unknown';
+      collected.push({name,rawName:item.raw_text||name,price:hasPrice?Number(price):null,allowMissingPrice:!hasPrice,
+       reviewReason:!hasPrice?(item.notes||'تعذر تأكيد السعر؛ راجع الصورة وأدخله يدوياً'):item.notes||'',
+       confidence,sourceImage:selected[i].name,sourceEngine:'تحليل بصري ذكي · '+(tableSide==='right'?'العمود الأيمن':tableSide==='left'?'العمود الأيسر':tableSide==='center'?'الوسط':'موضع غير محدد'),
+       tableSide,rowIndex:item.row_index||index+1});
       accepted++;
      });
      if(accepted){
-      $('importStatus').textContent='اكتمل التحليل البصري: '+accepted+' صنفاً من الصورة '+(i+1)+(unreadable?' · '+unreadable+' صفوف بلا سعر واضح أُبقيت خارج الاعتماد':'')+'.';
+      scanSummaries.push('التحليل البصري: '+accepted+' أسماء، '+unreadable+' أسعار غير مؤكدة'+(visual.table_notes?' · '+visual.table_notes:''));
+      $('importStatus').textContent='اكتمل التحليل البصري: '+accepted+' أسماء من الصورة '+(i+1)+(unreadable?' · '+unreadable+' أسعار تحتاج مراجعة':'')+'.';
       continue;
      }
      throw new Error('لم يعثر التحليل البصري على صفوف ذات أسعار واضحة');
@@ -747,19 +824,29 @@ async function startImageImport(files){
    const variants=await imageVariants(selected[i]);
    let best=await recognizeCanvas(worker,variants.gray,selected[i].name,window.Tesseract.PSM?.SINGLE_BLOCK||6);
    if(shouldRetryOcr(best,variants.height,variants.width)){
-    $('importStatus').textContent='الصورة '+(i+1)+': عدد الصفوف المقروءة قليل؛ جارٍ فحص الجدول بوضع النص المتناثر…';
+    $('importStatus').textContent='الصورة '+(i+1)+': فحص بنية الجدول والعمودين…';
     const sparseMode=window.Tesseract.PSM?.SPARSE_TEXT||11;
-    const sparseGray=await recognizeCanvas(worker,variants.gray,selected[i].name,sparseMode);
-    if(ocrQuality(sparseGray)>ocrQuality(best))best=sparseGray;
-    $('importStatus').textContent='الصورة '+(i+1)+': جارٍ تحسين التباين والتحقق من العمودين…';
-    const sparseBinary=await recognizeCanvas(worker,makeBinaryVariant(variants.gray),selected[i].name,sparseMode);
-    if(ocrQuality(sparseBinary)>ocrQuality(best))best=sparseBinary;
+    // One targeted retry only. The previous three-variant sweep repeated the
+    // full OCR pass several times even when the base image was already readable.
+    const retry=await recognizeCanvas(worker,makeAdaptiveBinaryVariant(variants.gray),selected[i].name,sparseMode);
+    if(ocrQuality(retry)>ocrQuality(best))best=retry;
    }
-   best.rows.forEach(row=>collected.push({...row,sourceImage:selected[i].name}));
-   $('importStatus').textContent='تم تحليل '+(i+1)+' من '+selected.length+' صور…';
+   const stats=best.stats||{};
+   const tableWarning=Number(stats.priceColumns)>=2&&
+    (Number(stats.incompleteRows)>0||Number(stats.completeness)<0.9);
+   scanSummaries.push('الصورة '+(i+1)+': '+(stats.priceColumns||0)+' عمود سعر، '+(stats.rowsWithPrices||0)+' صفوف سعرية، '+(stats.incompleteRows||0)+' صفوف غير مكتملة، اكتمال '+Math.round((Number(stats.completeness)||0)*100)+'٪');
+   best.rows.forEach(row=>collected.push({...row,sourceImage:selected[i].name,
+    tableColumnCount:stats.priceColumns||0,tableCompleteness:stats.completeness,
+    tableWarning,tableSide:row.priceColumn===0?'left':row.priceColumn===1?'right':'',reviewReason:row.price===null?'السعر غير مقروء؛ أدخله يدوياً':tableWarning?'يوجد نقص في بعض صفوف الجدول؛ راجع هذه المطابقة':''}));
+   $('importStatus').textContent='تم تحليل الصورة '+(i+1)+' من '+selected.length+' صور…';
   }
   importedRows=[];
-  collected.forEach(row=>addImported(row.name,row.price,{rawName:row.rawName,confidence:row.confidence,sourceImage:row.sourceImage,sourceEngine:row.sourceEngine||'OCR محلي',rowNumber:row.rowIndex}));
+  importDiagnosticsSummary=scanSummaries.join(' · ');
+  collected.forEach(row=>addImported(row.name,row.price,{rawName:row.rawName,confidence:row.confidence,
+   sourceImage:row.sourceImage,sourceEngine:row.sourceEngine||'OCR محلي',rowNumber:row.rowIndex,
+   allowMissingPrice:!!row.allowMissingPrice||row.price===null,reviewReason:row.reviewReason,
+   tableSide:row.tableSide||'',tableColumnCount:row.tableColumnCount,tableCompleteness:row.tableCompleteness,
+   tableWarning:row.tableWarning}));
   renderImportRows();
   if(!importedRows.length)$('importStatus').textContent='لم نتمكن من تحديد خلايا أسعار موثوقة. جرّب صورة أوضح أو ملف Excel/CSV.';
  }catch(e){console.error(e);$('importStatus').textContent=window.MARKAZ_OCR_BUNDLED===true?'تعذر تشغيل القارئ العربي المدمج. أعد المحاولة أو أرسل صورة أوضح.':'تعذر تشغيل القارئ. تحقق من اتصال الإنترنت ثم أعد المحاولة.';}
@@ -847,15 +934,17 @@ async function exportPdf(){
  try{
   await loadScript('https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js');
   if(typeof window.html2pdf!=='function')throw new Error('PDF engine unavailable');
-  root=document.createElement('div');root.dir='rtl';root.lang='ar';
-  root.style.cssText='position:fixed;left:-10000px;top:0;width:1100px;padding:28px;background:#fff;color:#111;font-family:Tahoma,Arial,sans-serif;';
+  root=document.createElement('div');root.dir='rtl';root.lang='ar';root.setAttribute('data-pdf-export-root','');
+  // Keep the capture element in the viewport: off-screen fixed nodes can render blank in Android WebView.
+  root.style.cssText='position:fixed;left:0;top:0;width:1100px;max-width:none;padding:28px;box-sizing:border-box;opacity:0;pointer-events:none;background:#fff;color:#111;font-family:Tahoma,Arial,sans-serif;direction:rtl;';
   const rows=products.map((p,i)=>'<tr><td>'+(i+1)+'</td><td>'+esc(p.name)+'</td><td>'+fmt(priceOld(p),0)+'</td><td>'+fmt(priceNew(p),0)+'</td><td>'+fmt(priceUsd(p),3)+'</td></tr>').join('');
-  root.innerHTML='<h2 style="text-align:center">مركز شرف — قائمة الأسعار</h2><p>سعر الدولار: '+fmt(settings.rate)+' ل.ج · عدد الأصناف: '+products.length+'</p><table style="width:100%;border-collapse:collapse;font-size:12px"><thead><tr><th style="background:#eee">#</th><th style="background:#eee">اسم الصنف</th><th style="background:#eee">السعر القديم</th><th style="background:#eee">السعر الجديد</th><th style="background:#eee">USD</th></tr></thead><tbody>'+rows+'</tbody></table>';
+  root.innerHTML='<style>[data-pdf-export-root] table{width:100%;border-collapse:collapse;direction:rtl;font-size:12px}[data-pdf-export-root] th,[data-pdf-export-root] td{border:1px solid #555;padding:6px 8px;text-align:center;color:#111}[data-pdf-export-root] th{background:#eee;font-weight:bold}[data-pdf-export-root] td:nth-child(2){text-align:right}[data-pdf-export-root] thead{display:table-header-group}[data-pdf-export-root] tr{break-inside:avoid;page-break-inside:avoid}</style><h2 style="text-align:center">مركز شرف — قائمة الأسعار</h2><p>سعر الدولار: '+fmt(settings.rate)+' ل.ج · عدد الأصناف: '+products.length+'</p><table><thead><tr><th>#</th><th>اسم الصنف</th><th>السعر القديم</th><th>السعر الجديد</th><th>USD</th></tr></thead><tbody>'+rows+'</tbody></table>';
   document.body.appendChild(root);
-  const pdf=await window.html2pdf().set({margin:8,image:{type:'jpeg',quality:.96},html2canvas:{scale:2,useCORS:true,backgroundColor:'#ffffff'},jsPDF:{unit:'mm',format:'a4',orientation:'landscape'}}).from(root).toPdf().get('pdf');
-  const data=pdf.output('datauristring').split(',')[1];if(!data)throw new Error('PDF output empty');
+  const pdf=await window.html2pdf().set({margin:8,image:{type:'jpeg',quality:.96},html2canvas:{scale:2,useCORS:true,backgroundColor:'#ffffff',onclone:doc=>{const clone=doc.querySelector('[data-pdf-export-root]');if(clone){clone.style.opacity='1';clone.style.position='static';clone.style.left='auto';clone.style.top='auto';clone.style.pointerEvents='auto';}}},jsPDF:{unit:'mm',format:'a4',orientation:'landscape'},pagebreak:{mode:['css','legacy']}}).from(root).toPdf().get('pdf');
+  if(!pdf||pdf.internal?.getNumberOfPages?.()<1)throw new Error('PDF has no pages');
+  const data=pdf.output('datauristring').split(',')[1];if(!data||data.length<1000)throw new Error('PDF output empty or too small');
   await saveDeviceFile('Markaz-Sharaf-Prices.pdf','application/pdf',data);
- }catch(e){console.error(e);toast('تعذر إنشاء PDF. أعد المحاولة بعد توفر مكتبة التصدير.');}
+ }catch(e){console.error(e);toast('تعذر إنشاء PDF. تحقق من الاتصال ثم أعد المحاولة.');}
  finally{root?.remove();}
 }
 async function sharePrices(){

@@ -20,7 +20,7 @@ test('product thumbnails hydrate asynchronously from IndexedDB',()=>{
 });
 
 test('service worker pre-caches the new offline product and price modules',()=>{
- assert.match(serviceWorker,/markaz-sharaf-v4/);
+ assert.match(serviceWorker,/markaz-sharaf-v6/);
  for(const asset of ['products.psv','price-utils.js','product-image-store.js','ocr-table-parser.js'])assert.ok(serviceWorker.includes(asset),asset);
 });
 

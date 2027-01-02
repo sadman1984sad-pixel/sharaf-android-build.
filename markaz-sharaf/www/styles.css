@@ -530,3 +530,7 @@ body.light .product-image-result{background:#fff;color:#333;border-color:#d6c9ad
 .import-row-actions .import-edit-add{display:block;width:100%;min-height:34px;white-space:normal;line-height:1.35}
 .import-row-actions .import-remove{display:block;width:100%;min-width:0;height:32px;min-height:32px;flex:0 0 32px;font-size:18px;line-height:1}
 .import-preview td.import-row-actions{height:auto;min-height:76px;overflow:visible;vertical-align:middle}
+.import-preview tr.import-missing-price{background:rgba(204,137,43,.13)!important}
+.import-preview tr.import-missing-price .import-price{border-color:#d69b42!important;box-shadow:0 0 0 1px rgba(214,155,66,.25)}
+.import-preview tr.import-missing-price .import-comparison{color:#f2c77d!important;font-weight:800}
+body.light .import-preview tr.import-missing-price{background:rgba(204,137,43,.10)!important}

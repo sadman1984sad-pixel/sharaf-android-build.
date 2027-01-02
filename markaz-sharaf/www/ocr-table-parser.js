@@ -98,24 +98,29 @@
     const minRows=Math.max(2,Math.ceil(maxRows*0.32));
     const candidates=clusters.filter(c=>c.rows.size>=minRows).map(cluster=>({
       ...cluster,
-      embeddedRatio:cluster.entries.filter(x=>x.embedded).length/cluster.entries.length
+      embeddedRatio:cluster.entries.filter(x=>x.embedded).length/cluster.entries.length,
+      maxNumericValue:Math.max(...cluster.entries.map(entry=>Number(numberText(entry.item.text).replace(/[,.]/g,""))||0))
     }));
     const selected=candidates.filter(c=>c.embeddedRatio<0.42)
       .sort((a,b)=>b.rows.size-a.rows.size||a.cx-b.cx);
     // If a second column is consistently present in most table rows, retain it even
     // when it is visually between the two product-name blocks. Sporadic model/weight
     // numbers remain excluded because they do not repeat across enough rows.
-    if(selected.length<2){
-      const fallback=candidates.filter(c=>c.embeddedRatio>=0.42&&
+    if(selected.length<5){
+      const fallback=candidates.filter(c=>c.embeddedRatio>=0.42&&c.maxNumericValue>=10&&
         c.rows.size>=Math.max(minRows,Math.ceil(maxRows*0.55)))
         .sort((a,b)=>b.rows.size-a.rows.size||a.cx-b.cx);
       for(const candidate of fallback){
-        if(selected.length>=2)break;
+        if(selected.length>=5)break;
         if(!selected.some(x=>Math.abs(x.cx-candidate.cx)<=tolerance))selected.push(candidate);
       }
     }
     selected.sort((a,b)=>a.cx-b.cx);
-    return selected.slice(0,2).map(c=>({cx:c.cx,rows:c.rows.size,tolerance}));
+    return selected.slice(0,5).map(c=>({
+      cx:c.cx,rows:c.rows.size,tolerance,
+      x0:median(c.entries.map(entry=>entry.item.box.x0)),
+      x1:median(c.entries.map(entry=>entry.item.box.x1))
+    }));
   }
   function groupTextSegments(items,medianHeight){
     if(!items.length)return [];
@@ -142,18 +147,66 @@
       return {...group,text,confidence,wordCount:ordered.length};
     });
   }
-  function assignPairs(numbers,segments,maxDistance){
+  function nearestPriceColumn(segment,columns){
+    if(!Array.isArray(columns)||!columns.length)return null;
+    for(let i=0;i<columns.length;i++){
+      const left=Number(columns[i].x1??columns[i].cx);
+      const right=i+1<columns.length?Number(columns[i+1].x0??columns[i+1].cx):Infinity;
+      if(segment.center>left&&segment.center<right)return i;
+    }
+    return columns.map((column,index)=>({index,distance:Math.abs(Number(column.cx)-segment.center)}))
+      .sort((a,b)=>a.distance-b.distance)[0].index;
+  }
+  function assignPairs(numbers,segments,maxDistance,columns=[]){
+    const orderedNumbers=numbers.slice().sort((a,b)=>a.box.cx-b.box.cx);
+    const orderedSegments=segments.slice().sort((a,b)=>a.center-b.center);
+    const makePair=(number,segment,method)=>({number,segment,distance:Math.abs(number.box.cx-segment.center),pairingMethod:method});
+
+    // Specialist layout rule for the common Arabic price-list layout:
+    // each price is in the narrow cell immediately to the left of its product
+    // name. The central divider between two side-by-side lists separates the
+    // name block of the first list from the price cell of the second list.
+    if(Array.isArray(columns)&&columns.length>=2&&orderedNumbers.length&&orderedSegments.length){
+      const first=columns[0].cx,second=columns[1].cx;
+      const boundary=(first+second)/2;
+      const used=new Set(),pairs=[];
+      for(const number of orderedNumbers){
+        const column=Number.isFinite(Number(number.column))?Number(number.column):0;
+        const segmentIndex=orderedSegments.map((segment,index)=>({segment,index}))
+          .filter(x=>!used.has(x.index))
+          .filter(x=>column===0
+            ? x.segment.center>Number(columns[0].x1??first) && x.segment.center<Number(columns[1].x0??boundary)
+            : x.segment.center>Number(columns[1].x1??second))
+          .sort((a,b)=>Math.abs(number.box.cx-a.segment.center)-Math.abs(number.box.cx-b.segment.center))[0];
+        if(!segmentIndex)continue;
+        const pair=makePair(number,segmentIndex.segment,"column-region");
+        if(pair.distance<=maxDistance){used.add(segmentIndex.index);pairs.push(pair);}
+      }
+      // A region-based result is safer than a cross-table nearest-neighbour match.
+      // Return partial matches too; unmatched name blocks become editable rows
+      // with a blank price in the review queue.
+      if(pairs.length)return pairs;
+    }
+
+    // If both sides are fully visible but region boundaries are irregular, keep
+    // the stable left-to-right pairing instead of greedily crossing the columns.
+    if(orderedNumbers.length===orderedSegments.length&&orderedNumbers.length){
+      return orderedNumbers.map((number,index)=>makePair(number,orderedSegments[index],"ordered-columns"))
+        .filter(pair=>pair.distance<=maxDistance);
+    }
+
+    // Last-resort geometry matching for single-column and irregular tables.
     const options=[];
-    numbers.forEach((n,ni)=>segments.forEach((s,si)=>{
-      const distance=Math.abs(n.box.cx-s.center);
+    orderedNumbers.forEach((number,ni)=>orderedSegments.forEach((segment,si)=>{
+      const distance=Math.abs(number.box.cx-segment.center);
       if(distance<=maxDistance)options.push({ni,si,distance});
     }));
     options.sort((a,b)=>a.distance-b.distance);
-    const usedN=new Set(),usedS=new Set(),pairs=[];
+    const usedNumbers=new Set(),usedSegments=new Set(),pairs=[];
     for(const option of options){
-      if(usedN.has(option.ni)||usedS.has(option.si))continue;
-      usedN.add(option.ni);usedS.add(option.si);
-      pairs.push({number:numbers[option.ni],segment:segments[option.si],distance:option.distance});
+      if(usedNumbers.has(option.ni)||usedSegments.has(option.si))continue;
+      usedNumbers.add(option.ni);usedSegments.add(option.si);
+      pairs.push(makePair(orderedNumbers[option.ni],orderedSegments[option.si],"nearest"));
     }
     return pairs;
   }
@@ -165,12 +218,17 @@
       return {text:String(w.text).trim(),confidence:Number.isFinite(Number(w.confidence))?Number(w.confidence):0,
         box,index,lineNum:w.line_num??w.lineNum,wordNum:w.word_num??w.wordNum};
     }).filter(Boolean);
-    if(!words.length)return {rows:[],stats:{wordCount:0,rowCount:0,priceColumns:0,averageConfidence:0}};
+    if(!words.length)return {rows:[],stats:{wordCount:0,rowCount:0,priceColumns:0,averageConfidence:0,completeness:0,incompleteRows:0,unmatchedPrices:0,unmatchedNames:0,missingPriceRows:0}};
     const medianHeight=median(words.map(w=>w.box.height));
     const width=Number(imageWidth)||Math.max(...words.map(w=>w.box.x1));
     const rows=groupRows(words,medianHeight);
     const columns=findNumericColumns(rows,medianHeight,width);
+    const numericRowMask=rows.map(row=>row.words.some(item=>
+      isNumberWord(item.text)&&columns.some(column=>Math.abs(column.cx-item.box.cx)<=column.tolerance*1.45)));
+    const firstNumericRow=numericRowMask.findIndex(Boolean);
+    const lastNumericRow=numericRowMask.lastIndexOf(true);
     const extracted=[];
+    let rowsWithPrices=0,unpricedRows=0,incompleteRows=0,unmatchedPrices=0,unmatchedNames=0,missingPriceRows=0,completeRows=0;
     rows.forEach((row,rowIndex)=>{
       const numbers=[],textItems=[];
       for(const item of row.words){
@@ -182,30 +240,90 @@
           else textItems.push(item);
         }else textItems.push(item);
       }
-      if(!numbers.length||!textItems.length)return;
+      if(!numbers.length&&!textItems.length)return;
       const segments=groupTextSegments(textItems,medianHeight);
-      const pairs=assignPairs(numbers,segments,Math.max(width*0.34,medianHeight*7));
+      if(numbers.length)rowsWithPrices++;
+      const pairs=assignPairs(numbers,segments,Math.max(width*0.34,medianHeight*7),columns);
+      const usedSegments=new Set(pairs.map(pair=>pair.segment));
+      unmatchedPrices+=Math.max(0,numbers.length-pairs.length);
+      unmatchedNames+=Math.max(0,segments.length-usedSegments.size);
+      if(columns.length>=2&&numbers.length>0){
+        if(numbers.length===columns.length&&pairs.length===numbers.length)completeRows++;
+        else incompleteRows++;
+      }else if(columns.length>=1&&numbers.length===0&&segments.length>0&&
+        firstNumericRow>=0&&rowIndex>=firstNumericRow&&rowIndex<=lastNumericRow){
+        incompleteRows++;
+      }
       for(const pair of pairs){
         const name=pair.segment.text.replace(/^[#№\-–—]+\s*/,"").trim();
         const letterCount=(name.match(/[A-Za-z\u0600-\u06FF]/g)||[]).length;
         if(name.length<2||letterCount<2)continue;
         const confidence=Math.round((pair.segment.confidence*0.72+pair.number.confidence*0.28)*10)/10;
         extracted.push({name,rawName:name,price:pair.number.price,confidence,rowIndex:rowIndex+1,
-          priceColumn:pair.number.column,sourceWordIndexes:pair.segment.items.map(x=>x.index)});
+          priceColumn:pair.number.column,pairingMethod:pair.pairingMethod,
+          sourceWordIndexes:pair.segment.items.map(x=>x.index)});
+      }
+      // Never fabricate a price. Preserve detected names when their price
+      // cell was missed so the user can correct the number from the source image.
+      if(columns.length>=1&&numbers.length>0&&segments.length>usedSegments.size){
+        for(const segment of segments){
+          if(usedSegments.has(segment))continue;
+          const name=segment.text.replace(/^[#№\\-–—]+\\s*/,"").trim();
+          const normalized=normalizeWord(name);
+          if(name.length<2||normalized.length<2||["الاسم","اسمالصنف","الصنف","جملة","مفرق","السعر"].includes(normalized))continue;
+          const letterCount=(name.match(/[A-Za-z\u0600-\u06FF]/g)||[]).length;
+          if(letterCount<2)continue;
+          const missingColumn=nearestPriceColumn(segment,columns);
+          extracted.push({name,rawName:name,price:null,confidence:Math.round(segment.confidence*10)/10,
+            rowIndex:rowIndex+1,priceColumn:missingColumn,pairingMethod:"missing-price",
+            reviewFlags:["missing-price"],sourceWordIndexes:segment.items.map(x=>x.index)});
+          missingPriceRows++;
+        }
+      }else if(columns.length>=1&&numbers.length===0&&segments.length>0&&
+        firstNumericRow>=0&&rowIndex>=firstNumericRow&&rowIndex<=lastNumericRow){
+        unpricedRows++;
+        for(const segment of segments){
+          const name=segment.text.replace(/^[#№\\-–—]+\\s*/,"").trim();
+          const normalized=normalizeWord(name);
+          if(name.length<2||normalized.length<2||["الاسم","اسمالصنف","الصنف","جملة","مفرق","السعر"].includes(normalized))continue;
+          const letterCount=(name.match(/[A-Za-z\u0600-\u06FF]/g)||[]).length;
+          if(letterCount<2)continue;
+          const missingColumn=nearestPriceColumn(segment,columns);
+          extracted.push({name,rawName:name,price:null,confidence:Math.round(segment.confidence*10)/10,
+            rowIndex:rowIndex+1,priceColumn:missingColumn,pairingMethod:"unreadable-price-row",
+            reviewFlags:["missing-price"],sourceWordIndexes:segment.items.map(x=>x.index)});
+          missingPriceRows++;
+        }
       }
     });
-    extracted.sort((a,b)=>a.rowIndex-b.rowIndex||a.priceColumn-b.priceColumn);
-    const averageConfidence=extracted.length?extracted.reduce((n,x)=>n+x.confidence,0)/extracted.length:0;
-    return {rows:extracted,stats:{wordCount:words.length,rowCount:rows.length,priceColumns:columns.length,averageConfidence:Math.round(averageConfidence*10)/10}};
+    extracted.sort((a,b)=>a.rowIndex-b.rowIndex||
+      (a.priceColumn??99)-(b.priceColumn??99));
+    const priced=extracted.filter(x=>Number.isFinite(Number(x.price))&&Number(x.price)>0);
+    const averageConfidence=priced.length?priced.reduce((n,x)=>n+x.confidence,0)/priced.length:0;
+    const expectedRows=rowsWithPrices+unpricedRows;
+    const completeness=columns.length>=2&&expectedRows
+      ?Math.round((completeRows/expectedRows)*1000)/1000
+      :rowsWithPrices?Math.round((priced.length/Math.max(1,rowsWithPrices))*1000)/1000:0;
+    return {rows:extracted,stats:{
+      wordCount:words.length,rowCount:rows.length,priceColumns:columns.length,
+      rowsWithPrices,unpricedRows,completeRows,incompleteRows,unmatchedPrices,unmatchedNames,
+      missingPriceRows,completeness,averageConfidence:Math.round(averageConfidence*10)/10
+    }};
   }
   function needsRetry(result,imageHeight,imageWidth){
     const rows=result&&Array.isArray(result.rows)?result.rows:[];
     const confidence=Number(result&&result.stats&&result.stats.averageConfidence)||0;
     const h=Number(imageHeight)||0,w=Number(imageWidth)||0;
-    const columns=Math.max(1,Math.min(2,Number(result&&result.stats&&result.stats.priceColumns)||1));
+    const columns=Math.max(1,Math.min(5,Number(result&&result.stats&&result.stats.priceColumns)||1));
     const portrait=w>0&&h/w>=1.25;
-    const minimumRows=portrait?Math.min(40,Math.max(8,Math.ceil(h/110)*columns*0.65)):8;
-    return rows.length<minimumRows||confidence<65;
+    const stats=result&&result.stats||{};
+    const incompleteRatio=(Number(stats.incompleteRows)||0)/Math.max(1,Number(stats.rowsWithPrices)||0);
+    // Portrait orientation alone is not a reason to rescan a complete table.
+    // Retry only when the first pass shows measurable extraction problems.
+    if(columns>=2&&(Number(stats.missingPriceRows)>0||incompleteRatio>0.08||
+       (Number.isFinite(Number(stats.completeness))&&Number(stats.completeness)<0.88)))return true;
+    const minimumRows=portrait?Math.min(40,Math.max(8,Math.ceil(h/140)*columns*0.55)):8;
+    return rows.length<minimumRows||confidence<68;
   }
   return {extract,parsePrice,normalizeWord,needsRetry};
 });
