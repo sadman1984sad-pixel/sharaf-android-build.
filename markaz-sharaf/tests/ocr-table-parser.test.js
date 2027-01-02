@@ -158,3 +158,25 @@ test('always verifies tall two-sided price sheets even when first-pass OCR confi
  const mostlyRead={rows:Array.from({length:86},()=>({confidence:96})),stats:{averageConfidence:96,priceColumns:2,rowCount:45}};
  assert.equal(parser.needsRetry(mostlyRead,3686,1658),true);
 });
+
+for (const columnCount of [3,4,5]) {
+ test('detects and pairs every price/name block in a '+columnCount+'-column table',()=>{
+  const words=[];
+  for(let r=0;r<12;r++){
+   const y=20+r*32;
+   for(let c=0;c<columnCount;c++){
+    const left=c*130;
+    words.push(
+     makeWord(String(300+(c*125)),left+2,left+45,y,c*2),
+     makeWord('صنف'+String.fromCharCode(65+c),left+53,left+125,y,c*2+1)
+    );
+   }
+  }
+  const result=parser.extract({words},columnCount*130);
+  assert.equal(result.stats.priceColumns,columnCount);
+  assert.equal(result.rows.length,12*columnCount);
+  assert.deepEqual(result.rows.slice(0,columnCount).map(x=>x.price),
+   Array.from({length:columnCount},(_,c)=>300+c*125));
+  assert.equal(result.stats.completeRows,12);
+ });
+}
