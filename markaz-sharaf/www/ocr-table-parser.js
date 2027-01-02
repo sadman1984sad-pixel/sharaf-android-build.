@@ -115,7 +115,11 @@
       }
     }
     selected.sort((a,b)=>a.cx-b.cx);
-    return selected.slice(0,2).map(c=>({cx:c.cx,rows:c.rows.size,tolerance}));
+    return selected.slice(0,2).map(c=>({
+      cx:c.cx,rows:c.rows.size,tolerance,
+      x0:median(c.entries.map(entry=>entry.item.box.x0)),
+      x1:median(c.entries.map(entry=>entry.item.box.x1))
+    }));
   }
   function groupTextSegments(items,medianHeight){
     if(!items.length)return [];
@@ -160,8 +164,8 @@
         const segmentIndex=orderedSegments.map((segment,index)=>({segment,index}))
           .filter(x=>!used.has(x.index))
           .filter(x=>column===0
-            ? x.segment.center>first && x.segment.center<boundary
-            : x.segment.center>second)
+            ? x.segment.center>Number(columns[0].x1??first) && x.segment.center<Number(columns[1].x0??boundary)
+            : x.segment.center>Number(columns[1].x1??second))
           .sort((a,b)=>Math.abs(number.box.cx-a.segment.center)-Math.abs(number.box.cx-b.segment.center))[0];
         if(!segmentIndex)continue;
         const pair=makePair(number,segmentIndex.segment,"column-region");
