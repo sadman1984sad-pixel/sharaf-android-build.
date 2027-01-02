@@ -98,7 +98,8 @@
     const minRows=Math.max(2,Math.ceil(maxRows*0.32));
     const candidates=clusters.filter(c=>c.rows.size>=minRows).map(cluster=>({
       ...cluster,
-      embeddedRatio:cluster.entries.filter(x=>x.embedded).length/cluster.entries.length
+      embeddedRatio:cluster.entries.filter(x=>x.embedded).length/cluster.entries.length,
+      maxNumericValue:Math.max(...cluster.entries.map(entry=>Number(numberText(entry.item.text).replace(/[,.]/g,""))||0))
     }));
     const selected=candidates.filter(c=>c.embeddedRatio<0.42)
       .sort((a,b)=>b.rows.size-a.rows.size||a.cx-b.cx);
@@ -106,7 +107,7 @@
     // when it is visually between the two product-name blocks. Sporadic model/weight
     // numbers remain excluded because they do not repeat across enough rows.
     if(selected.length<5){
-      const fallback=candidates.filter(c=>c.embeddedRatio>=0.42&&
+      const fallback=candidates.filter(c=>c.embeddedRatio>=0.42&&c.maxNumericValue>=10&&
         c.rows.size>=Math.max(minRows,Math.ceil(maxRows*0.55)))
         .sort((a,b)=>b.rows.size-a.rows.size||a.cx-b.cx);
       for(const candidate of fallback){
@@ -145,6 +146,16 @@
       const confidence=ordered.reduce((n,x)=>n+x.confidence,0)/ordered.length;
       return {...group,text,confidence,wordCount:ordered.length};
     });
+  }
+  function nearestPriceColumn(segment,columns){
+    if(!Array.isArray(columns)||!columns.length)return null;
+    for(let i=0;i<columns.length;i++){
+      const left=Number(columns[i].x1??columns[i].cx);
+      const right=i+1<columns.length?Number(columns[i+1].x0??columns[i+1].cx):Infinity;
+      if(segment.center>left&&segment.center<right)return i;
+    }
+    return columns.map((column,index)=>({index,distance:Math.abs(Number(column.cx)-segment.center)}))
+      .sort((a,b)=>a.distance-b.distance)[0].index;
   }
   function assignPairs(numbers,segments,maxDistance,columns=[]){
     const orderedNumbers=numbers.slice().sort((a,b)=>a.box.cx-b.box.cx);
@@ -262,8 +273,7 @@
           if(name.length<2||normalized.length<2||["الاسم","اسمالصنف","الصنف","جملة","مفرق","السعر"].includes(normalized))continue;
           const letterCount=(name.match(/[A-Za-z\u0600-\u06FF]/g)||[]).length;
           if(letterCount<2)continue;
-          const missingColumn=columns.length?columns.map((column,index)=>({index,distance:Math.abs(column.cx-segment.center)}))
-            .sort((a,b)=>a.distance-b.distance)[0].index:null;
+          const missingColumn=nearestPriceColumn(segment,columns);
           extracted.push({name,rawName:name,price:null,confidence:Math.round(segment.confidence*10)/10,
             rowIndex:rowIndex+1,priceColumn:missingColumn,pairingMethod:"missing-price",
             reviewFlags:["missing-price"],sourceWordIndexes:segment.items.map(x=>x.index)});
@@ -271,15 +281,14 @@
         }
       }else if(columns.length>=1&&numbers.length===0&&segments.length>0&&
         firstNumericRow>=0&&rowIndex>=firstNumericRow&&rowIndex<=lastNumericRow){
-        unpricedRows++;incompleteRows++;
+        unpricedRows++;
         for(const segment of segments){
           const name=segment.text.replace(/^[#№\\-–—]+\\s*/,"").trim();
           const normalized=normalizeWord(name);
           if(name.length<2||normalized.length<2||["الاسم","اسمالصنف","الصنف","جملة","مفرق","السعر"].includes(normalized))continue;
           const letterCount=(name.match(/[A-Za-z\u0600-\u06FF]/g)||[]).length;
           if(letterCount<2)continue;
-          const missingColumn=columns.length?columns.map((column,index)=>({index,distance:Math.abs(column.cx-segment.center)}))
-            .sort((a,b)=>a.distance-b.distance)[0].index:null;
+          const missingColumn=nearestPriceColumn(segment,columns);
           extracted.push({name,rawName:name,price:null,confidence:Math.round(segment.confidence*10)/10,
             rowIndex:rowIndex+1,priceColumn:missingColumn,pairingMethod:"unreadable-price-row",
             reviewFlags:["missing-price"],sourceWordIndexes:segment.items.map(x=>x.index)});
