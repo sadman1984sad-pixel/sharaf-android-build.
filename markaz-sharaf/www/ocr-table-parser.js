@@ -105,17 +105,17 @@
     // If a second column is consistently present in most table rows, retain it even
     // when it is visually between the two product-name blocks. Sporadic model/weight
     // numbers remain excluded because they do not repeat across enough rows.
-    if(selected.length<2){
+    if(selected.length<5){
       const fallback=candidates.filter(c=>c.embeddedRatio>=0.42&&
         c.rows.size>=Math.max(minRows,Math.ceil(maxRows*0.55)))
         .sort((a,b)=>b.rows.size-a.rows.size||a.cx-b.cx);
       for(const candidate of fallback){
-        if(selected.length>=2)break;
+        if(selected.length>=5)break;
         if(!selected.some(x=>Math.abs(x.cx-candidate.cx)<=tolerance))selected.push(candidate);
       }
     }
     selected.sort((a,b)=>a.cx-b.cx);
-    return selected.slice(0,2).map(c=>({
+    return selected.slice(0,5).map(c=>({
       cx:c.cx,rows:c.rows.size,tolerance,
       x0:median(c.entries.map(entry=>entry.item.box.x0)),
       x1:median(c.entries.map(entry=>entry.item.box.x1))
@@ -237,7 +237,7 @@
       unmatchedPrices+=Math.max(0,numbers.length-pairs.length);
       unmatchedNames+=Math.max(0,segments.length-usedSegments.size);
       if(columns.length>=2&&numbers.length>0){
-        if(numbers.length===2&&segments.length===2&&pairs.length===2)completeRows++;
+        if(numbers.length===columns.length&&pairs.length===numbers.length)completeRows++;
         else incompleteRows++;
       }else if(columns.length>=1&&numbers.length===0&&segments.length>0&&
         firstNumericRow>=0&&rowIndex>=firstNumericRow&&rowIndex<=lastNumericRow){
@@ -262,8 +262,8 @@
           if(name.length<2||normalized.length<2||["الاسم","اسمالصنف","الصنف","جملة","مفرق","السعر"].includes(normalized))continue;
           const letterCount=(name.match(/[A-Za-z\u0600-\u06FF]/g)||[]).length;
           if(letterCount<2)continue;
-          const missingColumn=segment.center>Number(columns[0].x1??columns[0].cx)&&segment.center<Number(columns[1].x0??columns[1].cx)?0:
-            segment.center>Number(columns[1].x1??columns[1].cx)?1:null;
+          const missingColumn=columns.length?columns.map((column,index)=>({index,distance:Math.abs(column.cx-segment.center)}))
+            .sort((a,b)=>a.distance-b.distance)[0].index:null;
           extracted.push({name,rawName:name,price:null,confidence:Math.round(segment.confidence*10)/10,
             rowIndex:rowIndex+1,priceColumn:missingColumn,pairingMethod:"missing-price",
             reviewFlags:["missing-price"],sourceWordIndexes:segment.items.map(x=>x.index)});
@@ -278,8 +278,8 @@
           if(name.length<2||normalized.length<2||["الاسم","اسمالصنف","الصنف","جملة","مفرق","السعر"].includes(normalized))continue;
           const letterCount=(name.match(/[A-Za-z\u0600-\u06FF]/g)||[]).length;
           if(letterCount<2)continue;
-          const missingColumn=segment.center>Number(columns[0].x1??columns[0].cx)&&segment.center<Number(columns[1].x0??columns[1].cx)?0:
-            segment.center>Number(columns[1].x1??columns[1].cx)?1:null;
+          const missingColumn=columns.length?columns.map((column,index)=>({index,distance:Math.abs(column.cx-segment.center)}))
+            .sort((a,b)=>a.distance-b.distance)[0].index:null;
           extracted.push({name,rawName:name,price:null,confidence:Math.round(segment.confidence*10)/10,
             rowIndex:rowIndex+1,priceColumn:missingColumn,pairingMethod:"unreadable-price-row",
             reviewFlags:["missing-price"],sourceWordIndexes:segment.items.map(x=>x.index)});
@@ -305,7 +305,7 @@
     const rows=result&&Array.isArray(result.rows)?result.rows:[];
     const confidence=Number(result&&result.stats&&result.stats.averageConfidence)||0;
     const h=Number(imageHeight)||0,w=Number(imageWidth)||0;
-    const columns=Math.max(1,Math.min(2,Number(result&&result.stats&&result.stats.priceColumns)||1));
+    const columns=Math.max(1,Math.min(5,Number(result&&result.stats&&result.stats.priceColumns)||1));
     const portrait=w>0&&h/w>=1.25;
     const stats=result&&result.stats||{};
     const incompleteRatio=(Number(stats.incompleteRows)||0)/Math.max(1,Number(stats.rowsWithPrices)||0);
