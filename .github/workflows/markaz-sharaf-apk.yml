@@ -14,7 +14,7 @@ on:
       - feature/backup-product-images-20261231
       - fix/ocr-multicolumn-import-20261231
       - fix/import-actions-state-20261231
-      - release/markaz-sharaf-0.5.7-20270101
+      - release/markaz-sharaf-0.5.8-20270102
       - main
     paths:
       - 'markaz-sharaf/**'
@@ -141,7 +141,7 @@ jobs:
           APK="android/app/build/outputs/apk/release/app-release.apk"
           test -s "$APK"
           mkdir -p dist
-          cp "$APK" dist/Markaz-Sharaf-0.5.7-OCR-Online-Release.apk
+          cp "$APK" dist/Markaz-Sharaf-0.5.8-OCR-Online-Release.apk
           APKSIGNER="$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -n1)"
           "$APKSIGNER" verify --verbose --print-certs dist/Markaz-Sharaf-0.5.7-OCR-Online-Release.apk 2>&1 | tee dist/online-signature.txt
           ONLINE_CERT="$(awk 'tolower($0) ~ /certificate sha-256 digest/ {print $NF; exit}' dist/online-signature.txt)"
