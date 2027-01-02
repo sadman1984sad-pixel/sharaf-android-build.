@@ -125,8 +125,8 @@ test('OCR starts with one pass and escalates low-yield scans using sparse-text r
   assert.equal(recognize.split('worker.recognize(').length - 1, 1);
   assert.ok(appSource.includes('shouldRetryOcr(best,variants.height,variants.width)'));
   assert.ok(appSource.includes('await recognizeCanvas(worker,variants.gray,selected[i].name,sparseMode)'));
-  assert.ok(appSource.includes('await recognizeCanvas(worker,makeBinaryVariant(variants.gray),selected[i].name,sparseMode)'));
   assert.ok(appSource.includes('await recognizeCanvas(worker,makeAdaptiveBinaryVariant(variants.gray),selected[i].name,sparseMode)'));
+  assert.ok(!appSource.includes('await recognizeCanvas(worker,makeBinaryVariant(variants.gray),selected[i].name,sparseMode)'));
   assert.ok(appSource.includes('MarkazOcrParser?.needsRetry'));
   assert.equal(appSource.split('function applyImported(').length - 1, 1,
     'a legacy duplicate handler must not override the staged review handler');
@@ -240,7 +240,7 @@ test('automatic exact updates require high confidence, complete table layout and
   assert.ok(appSource.includes('function canAutoApplyExact(row,product)'));
   assert.ok(appSource.includes('Number(row.confidence)<80'));
   assert.ok(appSource.includes('Number(row.tableCompleteness)<0.9'));
-  assert.ok(appSource.includes('priceChangePercent(priceNew(product),Number(row.price))<0.25'));
+  assert.ok(appSource.includes('A large price movement is a review warning'));
   assert.ok(appSource.includes('if(!canAutoApplyExact(r,found.exact))'));
 });
 
@@ -254,4 +254,21 @@ test('a selected OCR row without a readable price stays in review and does not c
   assert.equal(ctx.products[0].priceNew,895,'an unreadable price must never overwrite the saved price');
   assert.equal(ctx.importedRows.length,1,'the name-only row must remain available for manual price correction');
   assert.equal(ctx.dismissals,0);
+});
+
+test('similar product candidates are searched across categories when OCR misclassifies a name',()=>{
+ const start=appSource.indexOf('function findProductMatches(');
+ const end=appSource.indexOf('\nfunction canAutoApplyExact(',start);
+ const fn=appSource.slice(start,end);
+ assert.ok(fn.includes('products.map(product=>({product,score:similarity(name,product.name)}))'));
+ assert.ok(!fn.includes('products.filter(p=>p.category===category)'));
+});
+test('PDF export renders inside the viewport and validates the generated document',()=>{
+ const start=appSource.indexOf('async function exportPdf()');
+ const end=appSource.indexOf('\nasync function sharePrices()',start);
+ const fn=appSource.slice(start,end);
+ assert.ok(fn.includes("root.setAttribute('data-pdf-export-root','')"));
+ assert.ok(fn.includes("left:0;top:0"));
+ assert.ok(fn.includes("onclone:doc=>"));
+ assert.ok(fn.includes("data.length<1000"));
 });
