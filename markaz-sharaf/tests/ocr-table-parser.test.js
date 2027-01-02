@@ -117,6 +117,24 @@ test('retries low-yield OCR on tall price sheets despite high confidence',()=>{
  assert.equal(parser.needsRetry(enough,3686,1658),false);
 });
 
+test('keeps full product rows visible when both price cells were missed by OCR',()=>{
+ const words=[];
+ for(let r=0;r<12;r++){
+  const y=20+r*32;
+  if(r!==5){
+   words.push(makeWord('650',4,48,y,0),makeWord('980',340,385,y,2));
+  }
+  words.push(makeWord('صنف يسار',100,285,y,1),makeWord('صنف يمين',430,610,y,3));
+ }
+ const result=parser.extract({words},650);
+ const missing=result.rows.filter(row=>row.rowIndex===6);
+ assert.deepEqual(missing.map(row=>[row.name,row.price]),[['صنف يسار',null],['صنف يمين',null]]);
+ assert.equal(result.stats.unpricedRows,1);
+ assert.equal(result.stats.missingPriceRows,2);
+ assert.equal(result.stats.incompleteRows,1);
+ assert.ok(parser.needsRetry(result,384,650));
+});
+
 test('separates product names by the actual price-cell bounds, not the middle between prices',()=>{
  const words=[];
  for(let r=0;r<10;r++){
