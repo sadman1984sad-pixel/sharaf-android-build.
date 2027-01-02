@@ -220,3 +220,31 @@ test('add selected adds checked ambiguous OCR rows as independent products unles
   assert.deepEqual(Array.from(ctx.importedRows, row => row.name), ['فحم غير محدد']);
   assert.equal(ctx.dismissals, 0);
 });
+
+test('specialist OCR keeps unreadable-price product names visible for manual correction',()=>{
+  assert.ok(appSource.includes('allowMissingPrice'), 'the import path must preserve names without a readable price');
+  assert.ok(appSource.includes('missingPrice'), 'missing-price rows must remain identifiable');
+  assert.ok(appSource.includes('placeholder="أدخل السعر"'), 'the review table must expose an editable blank price field');
+  assert.ok(appSource.includes('makeAdaptiveBinaryVariant'), 'the local reader must try adaptive thresholding');
+  assert.ok(appSource.includes('stats.incompleteRows'), 'table completeness must influence OCR validation');
+});
+
+test('automatic exact updates require high confidence, complete table layout and a moderate price change',()=>{
+  assert.ok(appSource.includes('function canAutoApplyExact(row,product)'));
+  assert.ok(appSource.includes('Number(row.confidence)<80'));
+  assert.ok(appSource.includes('Number(row.tableCompleteness)<0.9'));
+  assert.ok(appSource.includes('priceChangePercent(priceNew(product),Number(row.price))<0.25'));
+  assert.ok(appSource.includes('if(!canAutoApplyExact(r,found.exact))'));
+});
+
+test('a selected OCR row without a readable price stays in review and does not change inventory',()=>{
+  const ctx=makeContext([
+    {name:'ماستر سليم فضي مخصص',price:null,checked:true,selectedMatchId:'1',similar:[],missingPrice:true}
+  ],[
+    {id:1,name:'ماستر سليم فضي مخصص',priceNew:895,category:'دخان'}
+  ]);
+  ctx.applyImported('selected');
+  assert.equal(ctx.products[0].priceNew,895,'an unreadable price must never overwrite the saved price');
+  assert.equal(ctx.importedRows.length,1,'the name-only row must remain available for manual price correction');
+  assert.equal(ctx.dismissals,0);
+});
