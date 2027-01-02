@@ -71,6 +71,42 @@ test('keeps the central price column when it is close to text on both sides',()=
  assert.ok(result.rows.some(x=>x.name.includes('يمين')));
 });
 
+test('pairs prices with the adjacent name block in two side-by-side tables',()=>{
+ const words=[];
+ for(let r=0;r<12;r++){
+  const y=20+r*32;
+  words.push(
+   makeWord('450',4,48,y,0),
+   // The right-hand price is deliberately closer to the left name's center.
+   makeWord('يسار',160,260,y,1),
+   makeWord('575',340,385,y,2),
+   makeWord('يمين',430,610,y,3)
+  );
+ }
+ const result=parser.extract({words},650);
+ assert.equal(result.stats.priceColumns,2);
+ assert.equal(result.rows.length,24);
+ assert.deepEqual(result.rows.slice(0,2).map(x=>[x.price,x.name]),[
+  [450,'يسار'],
+  [575,'يمين']
+ ]);
+});
+
+test('uses the price column to select the matching name when the neighbouring price is unreadable',()=>{
+ const words=[];
+ for(let r=0;r<12;r++){
+  const y=20+r*32;
+  if(r!==4)words.push(makeWord('450',4,48,y,0));
+  words.push(
+   makeWord('يسار',160,260,y,1),
+   makeWord('575',340,385,y,2),
+   makeWord('يمين',430,610,y,3)
+  );
+ }
+ const result=parser.extract({words},650);
+ const affected=result.rows.filter(row=>row.rowIndex===5);
+ assert.deepEqual(affected.map(x=>[x.price,x.name]),[[575,'يمين']]);
+});
 test('retries low-yield OCR on tall price sheets despite high confidence',()=>{
  const few={rows:Array.from({length:2},()=>({confidence:95})),stats:{averageConfidence:95,priceColumns:2}};
  const enough={rows:Array.from({length:45},()=>({confidence:90})),stats:{averageConfidence:90,priceColumns:2}};
