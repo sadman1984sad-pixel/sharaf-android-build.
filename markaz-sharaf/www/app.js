@@ -648,24 +648,24 @@ async function imageVariants(file){
 }
 function makeAdaptiveBinaryVariant(gray){
  const width=gray.width,height=gray.height,ctx=gray.getContext('2d',{willReadFrequently:true});
- const source=ctx.getImageData(0,0,width,height),out=document.createElement('canvas');
- out.width=width;out.height=height;
- const octx=out.getContext('2d',{willReadFrequently:true}),result=octx.createImageData(width,height);
+ const pixels=ctx.getImageData(0,0,width,height);
  const tile=64,tilesX=Math.ceil(width/tile),tilesY=Math.ceil(height/tile);
  const sums=new Float64Array(tilesX*tilesY),counts=new Uint32Array(tilesX*tilesY);
  for(let y=0;y<height;y++)for(let x=0;x<width;x++){
   const p=(y*width+x)*4,index=Math.floor(y/tile)*tilesX+Math.floor(x/tile);
-  sums[index]+=(source.data[p]+source.data[p+1]+source.data[p+2])/3;counts[index]++;
+  sums[index]+=(pixels.data[p]+pixels.data[p+1]+pixels.data[p+2])/3;counts[index]++;
  }
  const thresholds=Float32Array.from(sums,(sum,index)=>Math.max(100,Math.min(238,(sum/Math.max(1,counts[index]))-14)));
+ // Reuse the source pixel buffer and canvas: this pass runs last, so it does not
+ // retain a second full-resolution ImageData allocation on memory-limited phones.
  for(let y=0;y<height;y++)for(let x=0;x<width;x++){
   const p=(y*width+x)*4,index=Math.floor(y/tile)*tilesX+Math.floor(x/tile);
-  const grayValue=(source.data[p]+source.data[p+1]+source.data[p+2])/3;
+  const grayValue=(pixels.data[p]+pixels.data[p+1]+pixels.data[p+2])/3;
   const value=grayValue<thresholds[index]?0:255;
-  result.data[p]=value;result.data[p+1]=value;result.data[p+2]=value;result.data[p+3]=255;
+  pixels.data[p]=value;pixels.data[p+1]=value;pixels.data[p+2]=value;pixels.data[p+3]=255;
  }
- octx.putImageData(result,0,0);
- return out;
+ ctx.putImageData(pixels,0,0);
+ return gray;
 }
 function makeBinaryVariant(gray){
  const width=gray.width,height=gray.height,ctx=gray.getContext('2d',{willReadFrequently:true});
