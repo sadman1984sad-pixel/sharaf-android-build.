@@ -445,9 +445,10 @@ function findProductMatches(name){
  const canonical=canonicalProductName(name);
  const exact=products.find(p=>canonicalProductName(p.name)===canonical);
  if(exact)return {exact,similar:[]};
- const category=categoryOf(String(name||''));
- const similar=products.filter(p=>p.category===category).map(product=>({product,score:similarity(name,product.name)}))
-  .filter(x=>x.score>=.38).sort((a,b)=>b.score-a.score).slice(0,5);
+ // OCR may misread the first word and assign the wrong category.
+ // Search across the complete catalogue, then rank by normalized name similarity.
+ const similar=products.map(product=>({product,score:similarity(name,product.name)}))
+  .filter(x=>x.score>=.48).sort((a,b)=>b.score-a.score).slice(0,5);
  return {exact:null,similar};
 }
 function canAutoApplyExact(row,product){
@@ -455,7 +456,9 @@ function canAutoApplyExact(row,product){
  if(Number(row.confidence)<80||row.tableWarning)return false;
  if(row.tableCompleteness!==null&&row.tableCompleteness!==undefined&&
     Number.isFinite(Number(row.tableCompleteness))&&Number(row.tableCompleteness)<0.9)return false;
- return priceChangePercent(priceNew(product),Number(row.price))<0.25;
+ // A large price movement is a review warning, not proof of a bad name match.
+ // Keep high-confidence exact matches eligible; the UI still displays the delta.
+ return true;
 }
 function addImported(name,price,meta={}){
  const rawName=String(meta.rawName??name??'').trim();
@@ -931,15 +934,17 @@ async function exportPdf(){
  try{
   await loadScript('https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js');
   if(typeof window.html2pdf!=='function')throw new Error('PDF engine unavailable');
-  root=document.createElement('div');root.dir='rtl';root.lang='ar';
-  root.style.cssText='position:fixed;left:-10000px;top:0;width:1100px;padding:28px;background:#fff;color:#111;font-family:Tahoma,Arial,sans-serif;';
+  root=document.createElement('div');root.dir='rtl';root.lang='ar';root.setAttribute('data-pdf-export-root','');
+  // Keep the capture element in the viewport: off-screen fixed nodes can render blank in Android WebView.
+  root.style.cssText='position:fixed;left:0;top:0;width:1100px;max-width:none;padding:28px;box-sizing:border-box;opacity:0;pointer-events:none;background:#fff;color:#111;font-family:Tahoma,Arial,sans-serif;direction:rtl;';
   const rows=products.map((p,i)=>'<tr><td>'+(i+1)+'</td><td>'+esc(p.name)+'</td><td>'+fmt(priceOld(p),0)+'</td><td>'+fmt(priceNew(p),0)+'</td><td>'+fmt(priceUsd(p),3)+'</td></tr>').join('');
-  root.innerHTML='<h2 style="text-align:center">مركز شرف — قائمة الأسعار</h2><p>سعر الدولار: '+fmt(settings.rate)+' ل.ج · عدد الأصناف: '+products.length+'</p><table style="width:100%;border-collapse:collapse;font-size:12px"><thead><tr><th style="background:#eee">#</th><th style="background:#eee">اسم الصنف</th><th style="background:#eee">السعر القديم</th><th style="background:#eee">السعر الجديد</th><th style="background:#eee">USD</th></tr></thead><tbody>'+rows+'</tbody></table>';
+  root.innerHTML='<style>[data-pdf-export-root] table{width:100%;border-collapse:collapse;direction:rtl;font-size:12px}[data-pdf-export-root] th,[data-pdf-export-root] td{border:1px solid #555;padding:6px 8px;text-align:center;color:#111}[data-pdf-export-root] th{background:#eee;font-weight:bold}[data-pdf-export-root] td:nth-child(2){text-align:right}[data-pdf-export-root] thead{display:table-header-group}[data-pdf-export-root] tr{break-inside:avoid;page-break-inside:avoid}</style><h2 style="text-align:center">مركز شرف — قائمة الأسعار</h2><p>سعر الدولار: '+fmt(settings.rate)+' ل.ج · عدد الأصناف: '+products.length+'</p><table><thead><tr><th>#</th><th>اسم الصنف</th><th>السعر القديم</th><th>السعر الجديد</th><th>USD</th></tr></thead><tbody>'+rows+'</tbody></table>';
   document.body.appendChild(root);
-  const pdf=await window.html2pdf().set({margin:8,image:{type:'jpeg',quality:.96},html2canvas:{scale:2,useCORS:true,backgroundColor:'#ffffff'},jsPDF:{unit:'mm',format:'a4',orientation:'landscape'}}).from(root).toPdf().get('pdf');
-  const data=pdf.output('datauristring').split(',')[1];if(!data)throw new Error('PDF output empty');
+  const pdf=await window.html2pdf().set({margin:8,image:{type:'jpeg',quality:.96},html2canvas:{scale:2,useCORS:true,backgroundColor:'#ffffff',onclone:doc=>{const clone=doc.querySelector('[data-pdf-export-root]');if(clone){clone.style.opacity='1';clone.style.position='static';clone.style.left='auto';clone.style.top='auto';clone.style.pointerEvents='auto';}}},jsPDF:{unit:'mm',format:'a4',orientation:'landscape'},pagebreak:{mode:['css','legacy']}}).from(root).toPdf().get('pdf');
+  if(!pdf||pdf.internal?.getNumberOfPages?.()<1)throw new Error('PDF has no pages');
+  const data=pdf.output('datauristring').split(',')[1];if(!data||data.length<1000)throw new Error('PDF output empty or too small');
   await saveDeviceFile('Markaz-Sharaf-Prices.pdf','application/pdf',data);
- }catch(e){console.error(e);toast('تعذر إنشاء PDF. أعد المحاولة بعد توفر مكتبة التصدير.');}
+ }catch(e){console.error(e);toast('تعذر إنشاء PDF. تحقق من الاتصال ثم أعد المحاولة.');}
  finally{root?.remove();}
 }
 async function sharePrices(){
