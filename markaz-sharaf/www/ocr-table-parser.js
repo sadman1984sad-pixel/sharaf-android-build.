@@ -142,18 +142,57 @@
       return {...group,text,confidence,wordCount:ordered.length};
     });
   }
-  function assignPairs(numbers,segments,maxDistance){
+  function assignPairs(numbers,segments,maxDistance,columnCount=1){
+    const orderedNumbers=numbers.slice().sort((a,b)=>a.box.cx-b.box.cx);
+    const orderedSegments=segments.slice().sort((a,b)=>a.center-b.center);
+    const makePair=(number,segment)=>({number,segment,distance:Math.abs(number.box.cx-segment.center)});
+
+    // A two-sided catalogue is ordered consistently: the left price belongs to
+    // the left name block and the right price belongs to the right name block.
+    // Nearest-center matching can cross these pairs when a middle price is closer
+    // to the neighbouring product's text (especially with long Arabic names).
+    if(orderedNumbers.length===orderedSegments.length&&orderedNumbers.length){
+      return orderedNumbers.map((number,index)=>makePair(number,orderedSegments[index]))
+        .filter(pair=>pair.distance<=maxDistance);
+    }
+
+    // When one OCR price is missing on a row, use its detected price-column index
+    // to select the corresponding text block instead of stealing the adjacent name.
+    if(columnCount>=2&&orderedSegments.length>=2&&orderedNumbers.length){
+      const usedSegments=new Set(),pairs=[];
+      for(const number of orderedNumbers){
+        const rawColumn=Number(number.column);
+        const column=Number.isFinite(rawColumn)?Math.max(0,Math.min(columnCount-1,rawColumn)):0;
+        const expected=Math.round(column*(orderedSegments.length-1)/(columnCount-1));
+        let segmentIndex=expected;
+        if(usedSegments.has(segmentIndex)){
+          let nearest=-1,nearestDistance=Infinity;
+          orderedSegments.forEach((segment,index)=>{
+            if(usedSegments.has(index))return;
+            const distance=Math.abs(number.box.cx-segment.center);
+            if(distance<nearestDistance){nearest=index;nearestDistance=distance;}
+          });
+          segmentIndex=nearest;
+        }
+        if(segmentIndex<0)continue;
+        const pair=makePair(number,orderedSegments[segmentIndex]);
+        if(pair.distance<=maxDistance){usedSegments.add(segmentIndex);pairs.push(pair);}
+      }
+      if(pairs.length)return pairs;
+    }
+
+    // Keep the distance-based fallback for irregular layouts and single-column tables.
     const options=[];
-    numbers.forEach((n,ni)=>segments.forEach((s,si)=>{
-      const distance=Math.abs(n.box.cx-s.center);
+    orderedNumbers.forEach((number,ni)=>orderedSegments.forEach((segment,si)=>{
+      const distance=Math.abs(number.box.cx-segment.center);
       if(distance<=maxDistance)options.push({ni,si,distance});
     }));
     options.sort((a,b)=>a.distance-b.distance);
-    const usedN=new Set(),usedS=new Set(),pairs=[];
+    const usedNumbers=new Set(),usedSegments=new Set(),pairs=[];
     for(const option of options){
-      if(usedN.has(option.ni)||usedS.has(option.si))continue;
-      usedN.add(option.ni);usedS.add(option.si);
-      pairs.push({number:numbers[option.ni],segment:segments[option.si],distance:option.distance});
+      if(usedNumbers.has(option.ni)||usedSegments.has(option.si))continue;
+      usedNumbers.add(option.ni);usedSegments.add(option.si);
+      pairs.push({number:orderedNumbers[option.ni],segment:orderedSegments[option.si],distance:option.distance});
     }
     return pairs;
   }
@@ -184,7 +223,7 @@
       }
       if(!numbers.length||!textItems.length)return;
       const segments=groupTextSegments(textItems,medianHeight);
-      const pairs=assignPairs(numbers,segments,Math.max(width*0.34,medianHeight*7));
+      const pairs=assignPairs(numbers,segments,Math.max(width*0.34,medianHeight*7),columns.length);
       for(const pair of pairs){
         const name=pair.segment.text.replace(/^[#№\-–—]+\s*/,"").trim();
         const letterCount=(name.match(/[A-Za-z\u0600-\u06FF]/g)||[]).length;
