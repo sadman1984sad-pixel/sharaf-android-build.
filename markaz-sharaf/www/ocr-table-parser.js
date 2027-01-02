@@ -243,6 +243,10 @@
     const h=Number(imageHeight)||0,w=Number(imageWidth)||0;
     const columns=Math.max(1,Math.min(2,Number(result&&result.stats&&result.stats.priceColumns)||1));
     const portrait=w>0&&h/w>=1.25;
+    // Tall two-sided lists can still miss a few complete products while the
+    // average confidence looks high. Always run the sparse/binary verification
+    // passes for this layout instead of letting a 40-row cap suppress retries.
+    if(portrait&&columns>=2)return true;
     const minimumRows=portrait?Math.min(40,Math.max(8,Math.ceil(h/110)*columns*0.65)):8;
     return rows.length<minimumRows||confidence<65;
   }
